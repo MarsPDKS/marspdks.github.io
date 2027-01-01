@@ -1,32 +1,67 @@
 // Ekranlar: giriş, bugün, vardiyalar, giriş çıkışlar, hesap ve asılı karekodla kayıt (#y=).
 'use strict';
 const KAREKOD = /^#y=([A-Za-z0-9]{10,60})\.([0-9a-z]{1,32})$/;
-const EN_KESIN = 100, EN_KABA = 300, BEKLE = 20000, GECERLI = 180000;
-const EKRAN = ['giris', 'yeni', 'islem', 'bugun', 'vardiya', 'kayit', 'hesap'], el = (t, m, k) => { const x = document.createElement(t); if (m != null) x.textContent = m; if (k) x.className = k; return x; };
-let ekran = '', nesil = 0, ayKaydi = 0;
+const EN_KESIN = 100, EN_KABA = 300, BEKLE = 20000, CIFT = 2; // CIFT: programdaki gibi, bu kadar dakika içinde ikinci okutma yeni kayıt sayılmaz
+const EKRAN = ['giris', 'yeni', 'islem', 'bugun', 'vardiya', 'kayit', 'izin', 'hesap'], el = (t, m, k) => { const x = document.createElement(t); if (m != null) x.textContent = m; if (k) x.className = k; return x; }, ekle = (x, ...c) => { x.append(...c.filter(Boolean)); return x; };
+let ekran = '', nesil = 0, ayKaydi = 0, haftaKaydi = 0, sayacS = null;
 function goster(e) { ekran = e; for (const x of EKRAN) $('e-' + x).hidden = x !== e; $('menu').hidden = ['giris', 'yeni', 'islem'].includes(e); for (const b of $('menu').children) b.toggleAttribute('aria-current', !!b.dataset.e && b.dataset.e === e); scrollTo(0, 0); }
 const ust = (s, b, a) => { if (ekran !== 'islem') goster('islem'); $('ust').className = s; $('b').textContent = b; $('a').textContent = a ?? ''; dugmeler([]); $('not').hidden = true; };
 function dugmeler(l) { const k = $('dugme'); k.replaceChildren(...l.map(([m, sinif, f]) => { const b = el('button', m, sinif); b.onclick = () => { for (const x of k.children) x.disabled = true; f(); }; return b; })); k.hidden = !l.length; }
 
 // özet ekranları
-const gunAdi = (t, o) => new Date(t + 'T12:00').toLocaleDateString('tr-TR', o ?? { day: 'numeric', month: 'long', weekday: 'long' }), gunOnce = (t, n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10);
-const satir = (a, b, alt, sinif) => { const s = el('div', null, 's' + (sinif ? ' ' + sinif : '')), g = el('div', null, 'sg'); s.append(el('span', a)); g.append(el('span', b)); if (alt) g.append(el('small', alt)); s.append(g); return s; };
-const sayi = (k, l) => k.replaceChildren(...l.map(([b, a]) => { const d = el('div'); d.append(el('b', b), el('span', a)); return d; }));
+const tarih = (t, o) => new Date(t + 'T12:00').toLocaleDateString('tr-TR', o ?? { day: 'numeric', month: 'long', weekday: 'long' }), gunOnce = (t, n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10), haftaGunu = t => (new Date(t + 'T12:00').getDay() + 6) % 7, pazartesi = t => gunOnce(t, -haftaGunu(t));
+const dk = z => Math.floor(Date.parse(z + 'Z') / 6e4), uzun = d => d < 60 ? `${d} dk` : `${Math.floor(d / 60)} sa ${iki(d % 60)} dk`, gunSay = n => String(n).replace('.', ',') + ' gün';
+/** Plandaki saatli vardiyalar, dakika olarak. Gece vardiyası ertesi güne uzar. */
+const vardiyalar = plan => (plan ?? []).flatMap(([t, x, renk, yemek]) => { const m = /^(\d\d:\d\d)-(\d\d:\d\d)/.exec(x); if (!m) return []; const bas = dk(`${t}T${m[1]}`), bit = dk(`${t}T${m[2]}`); return [{ t, bas, bit: bit <= bas ? bit + 1440 : bit, yazi: `${m[1]} - ${m[2]}`, renk: renk ?? 0, yemek: yemek?.replace('-', ' - '), tatil: /tatil/.test(x) }]; });
 const sonKayit = o => [sakla.al('son'), o.son].filter(Boolean).sort((a, c) => a.z < c.z ? 1 : -1)[0];
-const saatler = l => l.map(([a, b]) => `${a ?? '?'} - ${b ?? (a ? '' : '?')}`.trim()).join(', ');
+/** Karekod okutulunca kaydın giriş mi çıkış mı olacağı: açık giriş varsa çıkış. Çıkışı unutulmuş eski girişler sayılmaz. */
+function yonBul(o, son, simdi) {
+  if (son?.n !== 'G') return 'G'; const s = dk(son.z), f = simdi - s; if (f > 960) return 'G';
+  const l = vardiyalar(o.plan), e = l.find(v => s >= v.bas - 180 && s < v.bit), y = e && l.find(v => v.bas >= e.bit && simdi >= v.bas - 120 && simdi < v.bit); return y && simdi > e.bit + 60 ? 'G' : 'C';
+}
+const kutular = (k, l) => k.replaceChildren(...l.map(([b, a, oran]) => { const d = ekle(el('div', null, 'kart'), el('b', b), el('span', a)); if (oran != null) { const c = el('i', null, 'cubuk'), x = el('i'); x.style.width = Math.max(0, Math.min(100, oran * 100)) + '%'; c.append(x); d.append(c); } return d; }));
+const bosYazi = (b, a) => ekle(el('div', null, 'kart bos'), el('b', b), el('p', a));
+const gunKutu = (t, sinif) => ekle(el('div', null, 'gk ' + (sinif ?? '')), el('b', String(Number(t.slice(8)))), el('span', tarih(t, { weekday: 'short' })));
+/** Vardiya satırı: gün, saatler, süre. */
+function vardiyaSatir([t, x, renk, yemek], b) { const v = vardiyalar([[t, x, renk, yemek]])[0], s = el('div', null, 's' + (t === b ? ' bugun' : t < b ? ' gecti' : '')); s.append(gunKutu(t, v && !v.tatil ? 'r' + v.renk : ''), ekle(el('div', null, 'sg'), el('b', v ? v.yazi : x), el('small', v ? v.tatil ? 'Resmi tatil' : `${uzun(v.bit - v.bas).replace(' 00 dk', '')}${v.bit - v.bas > 1440 - v.bas % 1440 ? ', ertesi gün biter' : ''}${v.yemek ? `, yemek ${v.yemek}` : ''}` : tarih(t, { day: 'numeric', month: 'long' })))); if (t === b) s.append(el('span', 'Bugün', 'cip iyi')); return s; }
+function canliCiz(o) {
+  const b = bugunAl(), simdi = dk(yerel(new Date().toISOString())), son = sonKayit(o), icerde = yonBul(o, son, simdi) === 'C', vl = vardiyalar(o.plan).filter(v => !v.tatil), bu = vl.find(v => simdi >= v.bas - 180 && simdi < v.bit) ?? vl.find(v => v.t === b), n = $('nokta');
+  n.textContent = icerde ? 'İçeridesin' : 'Dışarıdasın'; n.className = 'cip ' + (icerde ? 'iyi' : ''); const izinli = (o.plan ?? []).find(([t]) => t === b)?.[1]; $('bvardiya').textContent = bu ? bu.yazi : izinli && !/^\d/.test(izinli) ? izinli : ''; $('byemek').textContent = bu?.yemek ? `Yemek ${bu.yemek}` : ''; $('byemek').hidden = !bu?.yemek; let oran = 0, buyuk, alt;
+  if (icerde) { const g = dk(son.z), f = Math.max(0, simdi - g); buyuk = uzun(f); const kalan = bu ? bu.bit - simdi : 0; alt = `${son.z.slice(11, 16)}’${ek(son.z.slice(11, 16))} beri${bu ? kalan > 0 ? `, ${uzun(kalan)} kaldı` : ', vardiyan bitti' : ''}`; oran = bu ? (simdi - bu.bas) / (bu.bit - bu.bas) : f / 480; }
+  else if (bu && simdi < bu.bas) { buyuk = uzun(bu.bas - simdi); alt = 'sonra vardiyan başlıyor'; }
+  else if (bu && !(son && dk(son.z) >= bu.bas - 180)) { buyuk = uzun(simdi - bu.bas); alt = 'önce vardiyan başladı'; }
+  else { const y = vl.find(v => v.bas > simdi); buyuk = son && son.z.slice(0, 10) === b ? son.z.slice(11, 16) : y ? y.yazi.slice(0, 5) : '-'; alt = son && son.z.slice(0, 10) === b ? 'son çıkışın' : y ? `${y.t === gunOnce(b, 1) ? 'yarın' : tarih(y.t, { weekday: 'long' })} başlıyorsun` : 'yakında vardiyan yok'; if (son && son.z.slice(0, 10) === b) oran = 1; }
+  $('sayac').textContent = buyuk; $('sayacalt').textContent = alt; $('dolu').setAttribute('stroke-dasharray', `${Math.max(0, Math.min(1, oran)) * 100} 100`); $('canli').classList.toggle('icerde', icerde); $('yonyaz').textContent = icerde ? 'Çıkışın kaydedilir' : 'Girişin kaydedilir';
+}
+/** 08:30'dan, 09:00'dan, 17:45'ten: saatin okunuşuna göre ayrılma eki. */
+function ek(s) { const d = Number(s.slice(3)), n = d ? (d % 10 || d) : Number(s.slice(0, 2)) % 10 || Number(s.slice(0, 2)); return { 0: 'dan', 1: 'den', 2: 'den', 3: 'ten', 4: 'ten', 5: 'ten', 6: 'dan', 7: 'den', 8: 'den', 9: 'dan', 10: 'dan', 20: 'den', 30: 'dan', 40: 'tan', 50: 'den' }[n]; }
+const TUR = { yillik: 'Yıllık izin', mazeret: 'Ücretli izin', ucretsiz: 'Ücretsiz izin', rapor: 'Rapor' }, DURUM = { bekliyor: ['Bekliyor', 'uyar'], onay: ['Onaylandı', 'iyi'], red: ['Reddedildi', 'kotu'], iptal: ['Geri alındı', ''] };
+const aralik = (b, e) => b === e ? tarih(b, { day: 'numeric', month: 'long' }) : `${tarih(b, b.slice(0, 7) === e.slice(0, 7) ? { day: 'numeric' } : { day: 'numeric', month: 'long' })} - ${tarih(e, { day: 'numeric', month: 'long' })}`;
+function izinCiz(o) {
+  const h = o.hak, k = $('ihak'), v2 = o.v >= 2, kalan = h?.kalan ?? o.izin; k.replaceChildren(ekle(el('div', null, 'buyuk'), el('b', gunSay(kalan)), el('span', 'kalan yıllık iznin')), ...(h ? [(() => { const c = el('i', null, 'cubuk'), x = el('i'); x.style.width = (h.toplam ? Math.max(0, Math.min(100, h.kullanilan / h.toplam * 100)) : 0) + '%'; c.append(x); return c; })(), ekle(el('div', null, 'iki'), el('span', `Kullandığın: ${gunSay(h.kullanilan)}`), el('span', `Toplam: ${gunSay(h.toplam)}`))] : []));
+  $('iiste').hidden = !v2; $('inot').hidden = v2; $('inot').textContent = 'İzin istemek için yöneticinin bilgisayarındaki MarsPDKS’nin güncellenmesi gerekiyor.';
+  const sunucu = new Map((o.talepler ?? []).map(t => [t.id, t])), yerelde = (sakla.al('talep') ?? []).filter(t => !sunucu.has(t.id) || t.iptal && sunucu.get(t.id).durum === 'bekliyor'); sakla.koy('talep', yerelde); const l = [...yerelde.filter(t => !sunucu.has(t.id)), ...sunucu.values()].sort((a, c) => a.bas < c.bas ? 1 : -1);
+  $('iliste').replaceChildren(...(l.length ? [el('h2', 'İsteklerin'), ekle(el('div', null, 'liste'), ...l.map(t => { const durum = yerelde.some(y => y.id === t.id && y.iptal) ? 'iptal' : t.durum ?? 'bekliyor', [ad, c] = DURUM[durum], s = el('div', null, 's'); s.append(ekle(el('div', null, 'sg'), el('b', aralik(t.bas, t.bit)), el('small', [TUR[t.tur], t.yanit].filter(Boolean).join('. '))), el('span', ad, 'cip ' + c)); if (durum === 'bekliyor') { const g = el('button', 'Geri al', 'kucuk'); g.onclick = () => talepIptal(t, g); s.append(g); } return s; }))] : v2 ? [bosYazi('Henüz izin istemedin', 'Gönderdiğin istekler ve yanıtları burada görünür.')] : []));
+}
+async function talepIptal(t, g) { g.disabled = true; try { await talepGonder({ tur: 'iptal', bas: t.bas, bit: t.bit, m: t.id }); const l = (sakla.al('talep') ?? []).filter(x => x.id !== t.id); sakla.koy('talep', [...l, { ...t, iptal: true }]); izinCiz(sakla.al('ozet')); } catch (x) { if (x instanceof OturumBitti) return girisEkrani(x.message); g.disabled = false; g.textContent = 'Yeniden dene'; } }
 function ciz(o) {
-  const b = bugunAl(), plan = o.plan ?? [], v = plan.find(([t]) => t === b), son = sonKayit(o), bu = son?.z.slice(0, 10) === b;
-  $('selam').textContent = `Merhaba, ${o.ad}`; $('durum').textContent = son ? `Son kaydın: ${bu ? 'bugün' : gunAdi(son.z.slice(0, 10), { day: 'numeric', month: 'long' })} ${son.z.slice(11, 16)} ${son.n === 'G' ? 'giriş' : 'çıkış'}` : 'Henüz kaydın yok'; $('bvardiya').textContent = v ? `Bugünkü vardiyan: ${v[1]}` : '';
-  sayi($('sayilar'), [[sure(o.net), 'Bu ay çalışma'], [String(o.izin).replace('.', ',') + ' gün', 'Kalan yıllık izin']]);
-  const y = plan.filter(([t]) => t > b).slice(0, 3); $('yakin').replaceChildren(...(y.length ? [el('h2', 'Sıradaki günler')] : []), ...y.map(([t, x]) => satir(gunAdi(t), x)));
-  // vardiyalar: haftalara ayrılır, pazartesi başlar
-  const vl = [], pzt = t => gunOnce(t, -((new Date(t + 'T12:00').getDay() + 6) % 7)); let h = ''; for (const [t, x] of plan) { const p = pzt(t); if (p !== h) { h = p; vl.push(el('h2', p === pzt(b) ? 'Bu hafta' : p === pzt(gunOnce(b, 7)) ? 'Gelecek hafta' : `${gunAdi(p, { day: 'numeric', month: 'long' })} haftası`)); } vl.push(satir(t === b ? 'Bugün' : gunAdi(t, { day: 'numeric', month: 'long', weekday: 'short' }), x, '', t === b ? 'bugun' : t < b ? 'gecti' : '')); } $('vliste').replaceChildren(...(vl.length ? vl : [el('p', 'Vardiya programın henüz yok.', 'soluk')]));
+  const b = bugunAl(), plan = o.plan ?? [], ad = o.ad ?? '', hr = o.kisa ?? ad.slice(0, 1).toLocaleUpperCase('tr'), saat = Number(yerel(new Date().toISOString()).slice(11, 13));
+  $('selam').textContent = saat < 5 || saat >= 22 ? 'İyi geceler' : saat < 12 ? 'Günaydın' : saat < 18 ? 'İyi günler' : 'İyi akşamlar'; $('adim').textContent = ad; for (const a of document.querySelectorAll('.avatar')) a.textContent = hr; canliCiz(o);
+  const eksik = (o.gunler ?? []).filter(x => /eksik kayıt/.test(x[3]) && x[0] >= gunOnce(b, -31)); $('uyari').hidden = !eksik.length; $('uyari').textContent = eksik.length === 1 ? `${tarih(eksik[0][0], { day: 'numeric', month: 'long' })} günü girişin ya da çıkışın eksik` : `${eksik.length} günde girişin ya da çıkışın eksik`; 
+  kutular($('sayilar'), [o.hafta ? [sure(o.hafta.net), o.hafta.hedef ? `Bu hafta / ${sure(o.hafta.hedef)}` : 'Bu hafta çalışma', o.hafta.hedef ? o.hafta.net / o.hafta.hedef : null] : null, [sure(o.net), 'Bu ay çalışma'], [gunSay(o.izin), 'Kalan izin']].filter(Boolean));
+  const y = plan.filter(([t]) => t > b).slice(0, 3); $('yakin').replaceChildren(...(y.length ? [el('h2', 'Sıradaki günler'), ekle(el('div', null, 'liste'), ...y.map(x => vardiyaSatir(x, b)))] : []));
+  // vardiyalar: haftalık şerit
+  const sonG = plan.at(-1)?.[0] ?? b, hf = Math.max(0, Math.floor((Date.parse(sonG) - Date.parse(pazartesi(b))) / 6048e5)); haftaKaydi = Math.max(0, Math.min(haftaKaydi, hf)); const pz = gunOnce(pazartesi(b), haftaKaydi * 7), hl = plan.filter(([t]) => t >= pz && t <= gunOnce(pz, 6)), hv = vardiyalar(hl).filter(v => !v.tatil);
+  $('hafta').textContent = haftaKaydi === 0 ? 'Bu hafta' : haftaKaydi === 1 ? 'Gelecek hafta' : aralik(pz, gunOnce(pz, 6)); $('hgeri').disabled = haftaKaydi === 0; $('hileri').disabled = haftaKaydi >= hf;
+  $('gunler').replaceChildren(...Array.from({ length: 7 }, (_, i) => { const t = gunOnce(pz, i), v = hv.find(x => x.t === t), d = ekle(el('div', null, 'gun' + (t === b ? ' bugun' : '')), el('span', tarih(t, { weekday: 'narrow' })), el('b', String(Number(t.slice(8)))), el('i', null, v ? 'r' + v.renk : '')); d.setAttribute('aria-label', `${tarih(t)}${v ? ', ' + v.yazi : ''}`); return d; }));
+  $('htoplam').textContent = hv.length ? `${hv.length} vardiya, toplam ${uzun(hv.reduce((t, v) => t + v.bit - v.bas, 0)).replace(' 00 dk', '')}` : ''; $('vliste').replaceChildren(...(hl.length ? hl.map(x => vardiyaSatir(x, b)) : [bosYazi(haftaKaydi ? 'Bu haftaya vardiya yazılmamış' : 'Vardiya programın henüz yok', 'Yöneticin programı yapınca burada görünür.')]));
   // giriş çıkışlar: bu ay ve geçen ay
   const aylar = [b.slice(0, 7), gunOnce(b.slice(0, 8) + '01', -1).slice(0, 7)], ay = aylar[ayKaydi], g = (o.gunler ?? []).filter(([t]) => t.startsWith(ay));
-  $('aylar').replaceChildren(...aylar.map((a, i) => { const d = el('button', gunAdi(a + '-15', { month: 'long' })); d.toggleAttribute('aria-current', i === ayKaydi); d.onclick = () => { ayKaydi = i; ciz(o); }; return d; }));
-  sayi($('ktoplam'), [[sure(g.reduce((t, x) => t + (x[2] ?? 0), 0)), 'Toplam çalışma'], [String(g.filter(x => x[1].length).length), 'Geldiğin gün']]);
-  $('kliste').replaceChildren(...(g.length ? g.map(([t, l, net, not]) => satir(gunAdi(t, { day: 'numeric', month: 'long', weekday: 'short' }), l.length ? saatler(l) : not, [l.length && net ? `${sure(net)} çalışma` : '', l.length ? not : ''].filter(Boolean).join(', '), t === b ? 'bugun' : '')) : [el('p', 'Bu ay için kayıt yok.', 'soluk')]));
-  $('hkim').textContent = `${o.ad}${o.sinema ? ', ' + o.sinema : ''}. Kullanıcı adın: ${oturum()?.ad ?? ''}`; for (const f of ['fyeni', 'fdegis']) $(f).ad.value = oturum()?.ad ?? '';
+  $('aylar').replaceChildren(...aylar.map((a, i) => { const d = el('button', tarih(a + '-15', { month: 'long' })); d.toggleAttribute('aria-current', i === ayKaydi); d.onclick = () => { ayKaydi = i; ciz(o); }; return d; }));
+  kutular($('ktoplam'), [[sure(g.reduce((t, x) => t + (x[2] ?? 0), 0)), 'Toplam çalışma'], [String(g.filter(x => x[1].length).length), 'Geldiğin gün'], [String(g.filter(x => /geç/.test(x[3])).length), 'Geç kaldığın gün']]);
+  $('kliste').replaceChildren(...(g.length ? g.map(([t, l, net, not]) => { const s = el('div', null, 's' + (t === b ? ' bugun' : '')), c = not.split(', ').filter(Boolean); s.append(gunKutu(t, l.length ? 'dolu' : ''), ekle(el('div', null, 'sg'), el('b', l.length ? l.map(([a, z]) => `${a ?? '?'} - ${z ?? (/içeride/.test(not) ? '' : '?')}`.trim()).join(', ') : c[0] ?? ''), l.length && net ? el('small', uzun(net) + ' çalıştın') : null)); if (l.length) for (const x of c) s.append(el('span', x[0].toLocaleUpperCase('tr') + x.slice(1), 'cip ' + (/eksik/.test(x) ? 'kotu' : /geç/.test(x) ? 'uyar' : 'iyi'))); return s; }) : [bosYazi('Bu ay için kayıt yok', 'Karekodu okutunca giriş ve çıkışların burada listelenir.')]));
+  izinCiz(o); $('hkim').textContent = ad; $('hyer').textContent = [o.sinema, oturum()?.ad].filter(Boolean).join(', '); for (const f of ['fyeni', 'fdegis']) $(f).ad.value = oturum()?.ad ?? '';
+  clearInterval(sayacS); sayacS = setInterval(() => { if (ekran === 'bugun') canliCiz(o); }, 20000);
 }
 /** Önce telefonda kalan bilgiyi gösterir, sonra yenisini alır. */
 async function yenile() {
@@ -40,7 +75,11 @@ let ilkSifre = null;
 form('fgiris', async k => { await girisYap(k.ad.value, k.sifre.value); ilkSifre = k.sifre.value; k.sifre.value = ''; basla(); });
 form('fyeni', async k => { await sifreKoy(yeniSifre(k, ilkSifre)); ilkSifre = null; k.reset(); basla(); });
 form('fdegis', async k => { await sifreKoy(yeniSifre(k, k.eski.value), k.eski.value); k.reset(); const h = k.querySelector('.hatam'); h.textContent = 'Şifren değişti.'; h.hidden = false; });
-for (const b of document.querySelectorAll('#menu [data-e]')) b.onclick = () => { if (b.dataset.e === 'bugun' && history.state?.i) return history.back(); if (b.dataset.e !== 'bugun') izKoy(); goster(b.dataset.e); if (b.dataset.e !== 'hesap') yenile(); };
+for (const b of document.querySelectorAll('[data-e]')) b.onclick = () => { if (b.dataset.e === 'bugun' && history.state?.i) return history.back(); if (b.dataset.e !== 'bugun') izKoy(); goster(b.dataset.e); if (b.dataset.e !== 'hesap') yenile(); };
+$('hgeri').onclick = () => { haftaKaydi--; ciz(sakla.al('ozet')); }; $('hileri').onclick = () => { haftaKaydi++; ciz(sakla.al('ozet')); }; $('hgit').onclick = () => history.state?.i ? history.back() : basla();
+$('iiste').onclick = () => { const k = $('fizin'), b = bugunAl(); k.reset(); k.querySelector('.hatam').hidden = true; k.bas.value = k.bit.value = gunOnce(b, 1); k.bas.min = gunOnce(b, -30); k.bit.min = k.bas.value; $('izinform').showModal(); };
+$('fizin').bas.onchange = e => { const k = $('fizin'); k.bit.min = e.target.value; if (k.bit.value < e.target.value) k.bit.value = e.target.value; }; $('izinvazgec').onclick = () => $('izinform').close();
+form('fizin', async k => { const v = { tur: k.tur.value, bas: k.bas.value, bit: k.bit.value, m: k.m.value.trim() }; if (v.bit < v.bas) throw new Bilinen('Son gün ilk günden önce olamaz.'); const id = await talepGonder(v); sakla.koy('talep', [...(sakla.al('talep') ?? []), { id, tur: v.tur, bas: v.bas, bit: v.bit }]); $('izinform').close(); izinCiz(sakla.al('ozet')); });
 $('cikis').onclick = () => girisEkrani(); $('geri').onclick = () => { if (history.state?.i) return history.back(); history.replaceState(null, '', location.pathname); basla(); };
 
 // asılı karekodla kayıt
@@ -59,8 +98,9 @@ async function okut(u, y) {
   ust('', 'Konumun kontrol ediliyor', 'Konum izni sorulursa izin ver.'); const notu = $('not'); notu.textContent = 'Konumun yalnızca karekodu okuttuğunda, iş yerinde olduğunu doğrulamak için alınır. Nerede olduğun gönderilmez, yalnızca iş yerine kaç metre uzakta olduğun gönderilir.'; notu.hidden = false;
   const [yer, o] = await Promise.all([yerAl(u, y), kisiAl()]); if (!yer) throw new Bilinen('Bu karekod artık kullanılmıyor. Yöneticine haber ver.');
   const k = await konumAl(yer); if (n !== nesil) return; if (!icinde(k, yer)) return tekrar(k.d > EN_KABA ? 'Konumun yeterince kesin değil' : 'İşletme alanının dışındasın', k.d > EN_KABA ? 'Telefonunun konum ayarında kesin konumu aç, kapıya ya da pencereye yaklaşıp yeniden dene.' : `${yer.ad} konumuna yaklaşık ${k.m < 1000 ? k.m + ' metre' : (k.m / 1000).toFixed(1).replace('.', ',') + ' km'} uzakta görünüyorsun. Kayıt yalnızca iş yerinde alınır.`);
-  const son = sonKayit(o), simdi = yerel(new Date().toISOString()), oner = son?.n === 'G' && (Date.parse(simdi) - Date.parse(son.z)) < 16 * 36e5 ? 'C' : 'G', ad = { G: 'Giriş yap', C: 'Çıkış yap' }, an = Date.now();
-  nesil++; const bas = n => () => Date.now() - an > GECERLI ? basla() : kaydet({ u, y, n, k: b.k, c: sakla.al('cihaz'), ...k }, yer, o); ust('', `Merhaba, ${o.ad}`, `${yer.ad}${son ? `. Son kaydın: ${son.z.slice(11, 16)} ${son.n === 'G' ? 'giriş' : 'çıkış'}` : ''}`); dugmeler([[ad[oner], 'ana ' + oner, bas(oner)], [ad[oner === 'G' ? 'C' : 'G'], '', bas(oner === 'G' ? 'C' : 'G')]]);
+  const son = sonKayit(o), simdi = dk(yerel(new Date().toISOString())), v = { u, y, n: yonBul(o, son, simdi), k: b.k, c: sakla.al('cihaz'), ...k, acik: son?.n === 'G' ? son.z : null }; nesil++;
+  if (son && simdi - dk(son.z) < CIFT) { const g = son.n === 'G'; ust(son.n, `${g ? 'Girişin' : 'Çıkışın'} alınmıştı`, `Saat ${son.z.slice(11, 16)}. ${yer.ad}`); history.replaceState(history.state, '', location.pathname); return dugmeler([[`Yanlış oldu, ${g ? 'çıkış' : 'giriş'} olacaktı`, '', () => kaydet({ ...v, n: g ? 'C' : 'G', duz: true }, yer, o)]]); }
+  ust('', v.n === 'G' ? 'Girişin kaydediliyor' : 'Çıkışın kaydediliyor'); return kaydet(v, yer, o);
 }
 async function kaydet(v, yer, o, id = rastgele()) {
   try {
@@ -69,7 +109,7 @@ async function kaydet(v, yer, o, id = rastgele()) {
     catch (x) { if (!x.ag) throw x; ust('hata', 'Kaydın henüz alınmadı', AG); return dugmeler([['Yeniden dene', 'ana', () => kaydet(v, yer, o, id)]]); }
     if (!r.ok && r.kod !== 409) throw new Bilinen(r.kod === 403 ? 'Kayıt kabul edilmedi. Yöneticine haber ver.' : 'Şu anda kayıt alınamadı. Karekodu yeniden okut.'); // 409: önceki denemede yazılmış
     const z = yerel(r.ok ? r.j.commitTime : new Date().toISOString()), g = v.n === 'G'; sakla.koy('son', { n: v.n, z }); navigator.vibrate?.(60); history.replaceState(history.state, '', location.pathname);
-    ust(v.n, g ? `Hoş geldin, ${o.ad}` : `İyi günler, ${o.ad}`, `${g ? 'Giriş' : 'Çıkış'} saatin ${z.slice(11)}. ${yer.ad}`); const d = [[`Yanlış oldu, ${g ? 'çıkış' : 'giriş'} olacaktı`, '', () => kaydet({ ...v, n: g ? 'C' : 'G' }, yer, o)]]; if (!v.duz) { v.duz = true; dugmeler(d); const n = nesil; setTimeout(() => { if (n === nesil) dugmeler([]); }, 60000); }
+    ust(v.n, g ? `Hoş geldin, ${o.ad}` : `İyi günler, ${o.ad}`, `${g ? 'Giriş' : 'Çıkış'} saatin ${z.slice(11)}${!g && v.acik ? `. ${uzun(Math.max(0, dk(z) - dk(v.acik)))} içerideydin` : ''}. ${yer.ad}`); const d = [[`Yanlış oldu, ${g ? 'çıkış' : 'giriş'} olacaktı`, '', () => kaydet({ ...v, n: g ? 'C' : 'G' }, yer, o)]]; if (!v.duz) { v.duz = true; dugmeler(d); const n = nesil; setTimeout(() => { if (n === nesil) dugmeler([]); }, 60000); }
   } catch (x) { hata(x); }
 }
 const tekrar = (b, a) => { ust('hata', b, a); dugmeler([['Yeniden dene', 'ana', basla]]); };
@@ -81,7 +121,7 @@ async function basla() {
 }
 // Telefonun geri tuşu önce kamerayı kapatır, sonra Bugün ekranına döner, oradan uygulamadan çıkar.
 function izKoy() { if (!history.state?.i) history.pushState({ i: 1 }, '', location.pathname); }
-addEventListener('popstate', () => { if (!$('kamera').hidden) kameraKapat(); if (!location.hash && oturum() && ['vardiya', 'kayit', 'hesap', 'islem'].includes(ekran)) basla(); });
+addEventListener('popstate', () => { if ($('izinform').open) $('izinform').close(); if (!$('kamera').hidden) kameraKapat(); if (!location.hash && oturum() && ['vardiya', 'kayit', 'izin', 'hesap', 'islem'].includes(ekran)) basla(); });
 for (const g of document.querySelectorAll('input[type=password]')) { const k = el('span', null, 'sifre'), b = el('button', 'Göster'); b.type = 'button'; b.onclick = () => { const a = g.type === 'password'; g.type = a ? 'text' : 'password'; b.textContent = a ? 'Gizle' : 'Göster'; g.focus(); }; g.replaceWith(k); k.append(g, b); }
 addEventListener('hashchange', () => { if (location.hash) basla(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('menu').hidden) yenile(); }); basla();

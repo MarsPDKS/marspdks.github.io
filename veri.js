@@ -40,7 +40,7 @@ const adCevir = s => s.trim().toLocaleLowerCase('tr').replace(/[çğıöşü]/g,
 async function girisYap(ad, sifre) {
   ad = adCevir(ad); if (!/^[a-z0-9.]{3,40}$/.test(ad)) throw new Bilinen(YANLIS); const h = await getir('a/' + ad, true); if (!h) throw new Bilinen(YANLIS);
   const e = h.e.stringValue, r = await sifreyleGir(e, sifre); jetonKoy(r.idToken, r.expiresIn); const eski = sakla.al('cihaz'); if (!eski) sakla.koy('cihaz', rastgele());
-  if (sakla.al('kim') !== ad) sakla.sil('son', 'ozet'); sakla.koy('kim', ad);
+  if (sakla.al('kim') !== ad) sakla.sil('son', 'ozet', 'talep'); sakla.koy('kim', ad);
   if (!sakla.koy('oturum', { u: h.u.stringValue, k: h.k.stringValue, e, r: r.refreshToken, ad, ilk: r.displayName === 'ilk' })) throw new Bilinen('Tarayıcı oturumu saklayamıyor. Gizli sekmede açtıysan normal sekmede aç.');
 }
 async function sifreKoy(yeni, eski) {
@@ -49,4 +49,10 @@ async function sifreKoy(yeni, eski) {
   if (!r.ok) { if (/CREDENTIAL_TOO_OLD|TOKEN|USER/.test(r.j.error?.message)) throw new OturumBitti(); throw new Bilinen(/WEAK|PASSWORD/.test(r.j.error?.message) ? 'Bu şifre çok kolay. Daha uzun bir şifre yaz.' : 'Şifre değiştirilemedi. Birazdan yeniden dene.'); }
   jetonKoy(r.j.idToken, r.j.expiresIn); sakla.koy('oturum', { ...s, r: r.j.refreshToken, ilk: false });
 }
-function cikisYap() { jeton = null; sakla.sil('oturum', 'ozet', 'son', 'kim'); }
+/** İzin isteği ya da isteği geri alma (tur 'iptal', m alanında isteğin kodu). Program alıp yöneticiye gösterir. */
+async function talepGonder(v, id = rastgele()) {
+  const s = oturum(), x = a => ({ stringValue: a }); if (!s) throw new OturumBitti();
+  const r = await gonder(`${API}${TABAN}:commit?key=${ANAHTAR}`, { writes: [{ update: { name: `${TABAN}/i/${s.u}/t/${id}`, fields: { k: x(s.k), t: x(v.tur), b: x(v.bas), e: x(v.bit), m: x(v.m ?? '') } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] }] }, { Authorization: 'Bearer ' + await jetonAl() });
+  if (!r.ok && r.kod !== 409) throw new Bilinen(r.kod === 403 ? 'İstek kabul edilmedi. Yöneticine haber ver.' : 'Şu anda gönderilemedi. Birazdan yeniden dene.'); return id;
+}
+function cikisYap() { jeton = null; sakla.sil('oturum', 'ozet', 'son', 'kim', 'talep'); }
