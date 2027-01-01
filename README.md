@@ -1,3 +1,3 @@
-# MarsPDKS telefon uygulaması
+# MarsPDKS
 
-Personelin giriş çıkış yaptığı, vardiyalarını ve kayıtlarını gördüğü uygulama: https://marspdks.github.io
+https://marspdks.github.io telefonda uygulamayı, bilgisayarda tanıtım sayfasını açar. Personel uygulamadan giriş çıkış yapar, vardiyalarını ve kayıtlarını görür.
