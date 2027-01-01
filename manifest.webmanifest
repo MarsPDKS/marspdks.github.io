@@ -26,5 +26,39 @@
    "type": "image/png",
    "purpose": "maskable"
   }
+ ],
+ "orientation": "portrait",
+ "categories": [
+  "business",
+  "productivity"
+ ],
+ "shortcuts": [
+  {
+   "name": "Karekod okut",
+   "url": "/#okut",
+   "icons": [
+    {
+     "src": "simge-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
+ ],
+ "screenshots": [
+  {
+   "src": "ekran-1.png",
+   "sizes": "780x1560",
+   "type": "image/png",
+   "form_factor": "narrow",
+   "label": "Bugün ekranı"
+  },
+  {
+   "src": "ekran-2.png",
+   "sizes": "780x1560",
+   "type": "image/png",
+   "form_factor": "narrow",
+   "label": "Vardiyalar"
+  }
  ]
 }

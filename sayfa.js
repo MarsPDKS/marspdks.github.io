@@ -34,14 +34,14 @@ async function yenile() {
   try { const o = await kisiAl(); if (n === nesil) ciz(o); } catch (x) { if (n !== nesil) return; if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); if (!e) return tekrar('Bilgilerin alınamadı', x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu.'); $('eski').textContent = (x.ag ? 'İnternet yok. ' : '') + 'Son alınan bilgiler gösteriliyor.'; $('eski').hidden = false; }
 }
 function girisEkrani(m) { nesil++; const ad = oturum()?.ad ?? ''; cikisYap(); $('fgiris').reset(); $('fgiris').ad.value = ad; $('gnot').textContent = m ?? (KAREKOD.test(location.hash) ? 'Önce giriş yap, sonra giriş çıkış kaydını yaparız.' : 'Giriş çıkışların ve vardiyaların'); goster('giris'); }
-const form = (id, f) => { const k = $(id), h = k.querySelector('.hatam'), d = k.querySelector('button'); k.onsubmit = async e => { e.preventDefault(); h.hidden = true; d.disabled = true; try { await f(k); } catch (x) { if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); h.textContent = x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu. Yeniden dene.'; h.hidden = false; } finally { d.disabled = false; } }; };
+const form = (id, f) => { const k = $(id), h = k.querySelector('.hatam'), d = k.querySelector('button:not([type])'); k.onsubmit = async e => { e.preventDefault(); h.hidden = true; d.disabled = true; try { await f(k); } catch (x) { if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); h.textContent = x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu. Yeniden dene.'; h.hidden = false; } finally { d.disabled = false; } }; };
 const yeniSifre = (k, eski) => { const a = k.y1.value; if (a.length < 8) throw new Bilinen('Şifre en az 8 karakter olmalı.'); if (a !== k.y2.value) throw new Bilinen('İki şifre aynı değil.'); if (a === eski) throw new Bilinen('Yeni şifre öncekinden farklı olmalı.'); return a; };
 let ilkSifre = null;
 form('fgiris', async k => { await girisYap(k.ad.value, k.sifre.value); ilkSifre = k.sifre.value; k.sifre.value = ''; basla(); });
 form('fyeni', async k => { await sifreKoy(yeniSifre(k, ilkSifre)); ilkSifre = null; k.reset(); basla(); });
 form('fdegis', async k => { await sifreKoy(yeniSifre(k, k.eski.value), k.eski.value); k.reset(); const h = k.querySelector('.hatam'); h.textContent = 'Şifren değişti.'; h.hidden = false; });
-for (const b of document.querySelectorAll('#menu [data-e]')) b.onclick = () => { goster(b.dataset.e); if (b.dataset.e !== 'hesap') yenile(); };
-$('cikis').onclick = () => girisEkrani(); $('geri').onclick = () => { history.replaceState(null, '', location.pathname); basla(); };
+for (const b of document.querySelectorAll('#menu [data-e]')) b.onclick = () => { if (b.dataset.e === 'bugun' && history.state?.i) return history.back(); if (b.dataset.e !== 'bugun') izKoy(); goster(b.dataset.e); if (b.dataset.e !== 'hesap') yenile(); };
+$('cikis').onclick = () => girisEkrani(); $('geri').onclick = () => { if (history.state?.i) return history.back(); history.replaceState(null, '', location.pathname); basla(); };
 
 // asılı karekodla kayıt
 const uzaklik = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
@@ -68,7 +68,7 @@ async function kaydet(v, yer, o, id = rastgele()) {
     try { r = await gonder(`${API}${TABAN}:commit?key=${ANAHTAR}`, { writes: [{ update: { name: `${TABAN}/i/${v.u}/g/${id}`, fields: { k: s(v.k), c: s(v.c), y: s(v.y), n: s(v.n), m: t(v.m), d: t(v.d) } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] }] }, { Authorization: 'Bearer ' + await jetonAl() }); }
     catch (x) { if (!x.ag) throw x; ust('hata', 'Kaydın henüz alınmadı', AG); return dugmeler([['Yeniden dene', 'ana', () => kaydet(v, yer, o, id)]]); }
     if (!r.ok && r.kod !== 409) throw new Bilinen(r.kod === 403 ? 'Kayıt kabul edilmedi. Yöneticine haber ver.' : 'Şu anda kayıt alınamadı. Karekodu yeniden okut.'); // 409: önceki denemede yazılmış
-    const z = yerel(r.ok ? r.j.commitTime : new Date().toISOString()), g = v.n === 'G'; sakla.koy('son', { n: v.n, z }); history.replaceState(null, '', location.pathname);
+    const z = yerel(r.ok ? r.j.commitTime : new Date().toISOString()), g = v.n === 'G'; sakla.koy('son', { n: v.n, z }); navigator.vibrate?.(60); history.replaceState(history.state, '', location.pathname);
     ust(v.n, g ? `Hoş geldin, ${o.ad}` : `İyi günler, ${o.ad}`, `${g ? 'Giriş' : 'Çıkış'} saatin ${z.slice(11)}. ${yer.ad}`); const d = [[`Yanlış oldu, ${g ? 'çıkış' : 'giriş'} olacaktı`, '', () => kaydet({ ...v, n: g ? 'C' : 'G' }, yer, o)]]; if (!v.duz) { v.duz = true; dugmeler(d); const n = nesil; setTimeout(() => { if (n === nesil) dugmeler([]); }, 60000); }
   } catch (x) { hata(x); }
 }
@@ -79,5 +79,9 @@ async function basla() {
   if (m) { ust('', 'Açılıyor'); try { return await okut(m[1], m[2]); } catch (x) { return hata(x); } }
   goster('bugun'); yenile();
 }
+// Telefonun geri tuşu önce kamerayı kapatır, sonra Bugün ekranına döner, oradan uygulamadan çıkar.
+function izKoy() { if (!history.state?.i) history.pushState({ i: 1 }, '', location.pathname); }
+addEventListener('popstate', () => { if (!$('kamera').hidden) kameraKapat(); if (!location.hash && oturum() && ['vardiya', 'kayit', 'hesap', 'islem'].includes(ekran)) basla(); });
+for (const g of document.querySelectorAll('input[type=password]')) { const k = el('span', null, 'sifre'), b = el('button', 'Göster'); b.type = 'button'; b.onclick = () => { const a = g.type === 'password'; g.type = a ? 'text' : 'password'; b.textContent = a ? 'Gizle' : 'Göster'; g.focus(); }; g.replaceWith(k); k.append(g, b); }
 addEventListener('hashchange', () => { if (location.hash) basla(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('menu').hidden) yenile(); }); basla();
