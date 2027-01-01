@@ -27,6 +27,8 @@ for (const b of document.querySelectorAll('.okut')) b.onclick = kameraAc; $('kap
 // Ana ekrana kurma: tarayıcı kendi penceresini açabiliyorsa o, açamıyorsa adımlar gösterilir.
 const kurulu = matchMedia('(display-mode: standalone)').matches || navigator.standalone, IOS = /iPhone|iPad/.test(navigator.userAgent), TEL = IOS || /Android/.test(navigator.userAgent); let istem = null;
 const kurDugme = ac => { for (const b of document.querySelectorAll('.kur')) b.hidden = !ac; };
+// Uzun basınca tarayıcının menüsü ve Google araması açılmasın; yazı kutularında yapıştırma açık kalır
+addEventListener('contextmenu', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); istem = e; kurDugme(true); }); addEventListener('appinstalled', () => kurDugme(false));
 for (const b of document.querySelectorAll('.kur')) b.onclick = async () => {
   if (istem) { const i = istem; istem = null; i.prompt(); const { outcome } = await i.userChoice; if (outcome === 'accepted') kurDugme(false); return; }

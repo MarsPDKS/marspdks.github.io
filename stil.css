@@ -2,6 +2,7 @@
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+20-7E,U+A0-FF,U+131,U+152-153,U+2002,U+2010-2026,U+2032-2033,U+2039-203A,U+20AC}
 :root{--zemin:#f3f5f5;--kagit:#fff;--yazi:#13201f;--soluk:#5c6b69;--cizgi:#e6ebea;--koyu:#0b2927;--ana:#0c6460;--acik:#e2f0ed;--amber:#f0b45c;--golge:0 1px 2px #0b292710,0 6px 20px #0b29270d}
 *{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,a[href^="mailto:"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}img,a{-webkit-user-drag:none}
 body{margin:0;font:16px/1.45 Inter,system-ui,sans-serif;letter-spacing:-.006em;color:var(--yazi);background:var(--zemin);font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;-webkit-font-smoothing:antialiased}
 main{max-width:640px;min-height:100dvh;margin:auto;padding-bottom:calc(112px + env(safe-area-inset-bottom))}
 h1{font-size:28px;line-height:1.15;margin:0;font-weight:680;letter-spacing:-.022em;overflow-wrap:anywhere}h2{font-size:15px;font-weight:650;margin:24px 4px 10px}a{color:var(--ana)}p{margin:0}
