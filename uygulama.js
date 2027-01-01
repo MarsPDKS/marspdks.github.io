@@ -23,9 +23,10 @@ async function kameraAc() {
     }
   } catch (x) { if (n !== tarama) return; kameraKapat(); ust('hata', 'Kamera açılamadı', (x?.name === 'NotAllowedError' ? 'Kamera izni verilmedi. Tarayıcının site ayarlarından Kamera’yı aç' : 'Kameraya ulaşılamadı. Yeniden dene') + ' ya da karekodu telefonunun kendi kamerasıyla okut.'); }
 }
-$('okut').onclick = kameraAc; $('kapat').onclick = kameraKapat; document.addEventListener('visibilitychange', () => { if (document.hidden) kameraKapat(); });
+for (const b of document.querySelectorAll('.okut')) b.onclick = kameraAc; $('kapat').onclick = kameraKapat; document.addEventListener('visibilitychange', () => { if (document.hidden) kameraKapat(); });
 const kurulu = matchMedia('(display-mode: standalone)').matches || navigator.standalone; let istem = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); istem = e; $('kur').hidden = false; }); addEventListener('appinstalled', () => { $('kur').hidden = true; });
-$('kur').onclick = async () => { const i = istem; istem = null; $('kur').hidden = true; await i?.prompt(); };
+const kurDugme = ac => { for (const b of document.querySelectorAll('.kur')) b.hidden = !ac; };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); istem = e; kurDugme(true); }); addEventListener('appinstalled', () => kurDugme(false));
+for (const b of document.querySelectorAll('.kur')) b.onclick = async () => { const i = istem; istem = null; kurDugme(false); await i?.prompt(); };
 if (!kurulu && /iPhone|iPad/.test(navigator.userAgent)) $('kurnot').hidden = false;
 navigator.serviceWorker?.register('sw.js').catch(() => {});

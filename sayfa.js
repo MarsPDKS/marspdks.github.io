@@ -4,7 +4,7 @@ const KAREKOD = /^#y=([A-Za-z0-9]{10,60})\.([0-9a-z]{1,32})$/;
 const EN_KESIN = 100, EN_KABA = 300, BEKLE = 20000, GECERLI = 180000;
 const EKRAN = ['giris', 'yeni', 'islem', 'bugun', 'vardiya', 'kayit', 'hesap'], el = (t, m, k) => { const x = document.createElement(t); if (m != null) x.textContent = m; if (k) x.className = k; return x; };
 let ekran = '', nesil = 0, ayKaydi = 0;
-function goster(e) { ekran = e; for (const x of EKRAN) $('e-' + x).hidden = x !== e; $('menu').hidden = ['giris', 'yeni', 'islem'].includes(e); for (const b of $('menu').children) b.toggleAttribute('aria-current', b.dataset.e === e); scrollTo(0, 0); }
+function goster(e) { ekran = e; for (const x of EKRAN) $('e-' + x).hidden = x !== e; $('menu').hidden = ['giris', 'yeni', 'islem'].includes(e); for (const b of $('menu').children) b.toggleAttribute('aria-current', !!b.dataset.e && b.dataset.e === e); scrollTo(0, 0); }
 const ust = (s, b, a) => { if (ekran !== 'islem') goster('islem'); $('ust').className = s; $('b').textContent = b; $('a').textContent = a ?? ''; dugmeler([]); $('not').hidden = true; };
 function dugmeler(l) { const k = $('dugme'); k.replaceChildren(...l.map(([m, sinif, f]) => { const b = el('button', m, sinif); b.onclick = () => { for (const x of k.children) x.disabled = true; f(); }; return b; })); k.hidden = !l.length; }
 
@@ -40,7 +40,7 @@ let ilkSifre = null;
 form('fgiris', async k => { await girisYap(k.ad.value, k.sifre.value); ilkSifre = k.sifre.value; k.sifre.value = ''; basla(); });
 form('fyeni', async k => { await sifreKoy(yeniSifre(k, ilkSifre)); ilkSifre = null; k.reset(); basla(); });
 form('fdegis', async k => { await sifreKoy(yeniSifre(k, k.eski.value), k.eski.value); k.reset(); const h = k.querySelector('.hatam'); h.textContent = 'Şifren değişti.'; h.hidden = false; });
-for (const b of $('menu').children) b.onclick = () => { goster(b.dataset.e); if (b.dataset.e !== 'hesap') yenile(); };
+for (const b of document.querySelectorAll('#menu [data-e]')) b.onclick = () => { goster(b.dataset.e); if (b.dataset.e !== 'hesap') yenile(); };
 $('cikis').onclick = () => girisEkrani(); $('geri').onclick = () => { history.replaceState(null, '', location.pathname); basla(); };
 
 // asılı karekodla kayıt
