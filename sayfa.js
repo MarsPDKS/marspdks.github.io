@@ -68,6 +68,12 @@ async function yenile() {
   const n = nesil, e = sakla.al('ozet'); if (e) ciz(e); $('eski').hidden = true;
   try { const o = await kisiAl(); if (n === nesil) ciz(o); } catch (x) { if (n !== nesil) return; if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); if (!e) return tekrar('Bilgilerin alınamadı', x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu.'); $('eski').textContent = (x.ag ? 'İnternet yok. ' : '') + 'Son alınan bilgiler gösteriliyor.'; $('eski').hidden = false; }
 }
+/** Uygulama açık dururken programdaki değişiklikler kendiliğinden gelsin. */
+async function tazele() {
+  if (document.hidden || $('menu').hidden || !oturum()) return; const n = nesil, hal = () => JSON.stringify([sakla.al('ozet'), sakla.al('son')]), e = hal();
+  try { const o = await kisiAl(); if (n !== nesil) return; $('eski').hidden = true; if (hal() !== e) ciz(o); } catch (x) { if (x instanceof OturumBitti && n === nesil) girisEkrani(x.message); }
+}
+setInterval(tazele, 20000);
 function girisEkrani(m) { nesil++; const ad = oturum()?.ad ?? ''; cikisYap(); $('fgiris').reset(); $('fgiris').ad.value = ad; $('gnot').textContent = m ?? (KAREKOD.test(location.hash) ? 'Önce giriş yap, sonra giriş çıkış kaydını yaparız.' : 'Giriş çıkışların ve vardiyaların'); goster('giris'); }
 const form = (id, f) => { const k = $(id), h = k.querySelector('.hatam'), d = k.querySelector('button:not([type])'); k.onsubmit = async e => { e.preventDefault(); h.hidden = true; d.disabled = true; try { await f(k); } catch (x) { if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); h.textContent = x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu. Yeniden dene.'; h.hidden = false; } finally { d.disabled = false; } }; };
 const yeniSifre = (k, eski) => { const a = k.y1.value; if (a.length < 8) throw new Bilinen('Şifre en az 8 karakter olmalı.'); if (a !== k.y2.value) throw new Bilinen('İki şifre aynı değil.'); if (a === eski) throw new Bilinen('Yeni şifre öncekinden farklı olmalı.'); return a; };
@@ -142,7 +148,7 @@ async function kaydet(v, yer, o, id = rastgele()) {
     try { r = await gonder(`${API}${TABAN}:commit?key=${ANAHTAR}`, { writes: [{ update: { name: `${TABAN}/i/${v.u}/g/${id}`, fields: { k: s(v.k), c: s(v.c), y: s(v.y), n: s(v.n), m: t(v.m), d: t(v.d) } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] }] }, { Authorization: 'Bearer ' + await jetonAl() }); }
     catch (x) { if (!x.ag) throw x; ust('hata', 'Kaydın henüz alınmadı', AG); return dugmeler([['Yeniden dene', 'ana', () => kaydet(v, yer, o, id)]]); }
     if (!r.ok && r.kod !== 409) throw new Bilinen(r.kod === 403 ? 'Kayıt kabul edilmedi. Yöneticine haber ver.' : 'Şu anda kayıt alınamadı. Karekodu yeniden okut.'); // 409: önceki denemede yazılmış
-    const z = yerel(r.ok ? r.j.commitTime : new Date().toISOString()), g = v.n === 'G'; sakla.koy('son', { n: v.n, z }); navigator.vibrate?.(60); history.replaceState(history.state, '', location.pathname); bildir(g ? 'Girişin kaydedildi' : 'Çıkışın kaydedildi', `Saat ${z.slice(11)}. ${yer.ad}`);
+    const z = yerel(r.ok ? r.j.commitTime : new Date().toISOString()), g = v.n === 'G'; sakla.koy('son', { n: v.n, z, t: Date.parse(r.ok ? r.j.commitTime : new Date()) }); navigator.vibrate?.(60); history.replaceState(history.state, '', location.pathname); bildir(g ? 'Girişin kaydedildi' : 'Çıkışın kaydedildi', `Saat ${z.slice(11)}. ${yer.ad}`);
     ust(v.n, g ? `Hoş geldin, ${o.ad}` : `İyi günler, ${o.ad}`, `${g ? 'Giriş' : 'Çıkış'} saatin ${z.slice(11)}${!g && v.acik ? `. ${uzun(Math.max(0, dk(z) - dk(v.acik)))} içerideydin` : ''}. ${yer.ad}`); const d = [[`Yanlış oldu, ${g ? 'çıkış' : 'giriş'} olacaktı`, '', () => kaydet({ ...v, n: g ? 'C' : 'G' }, yer, o)]]; if (!v.duz) { v.duz = true; dugmeler(d); const n = nesil; setTimeout(() => { if (n === nesil) dugmeler([]); }, 60000); }
   } catch (x) { hata(x); }
 }

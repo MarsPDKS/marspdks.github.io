@@ -25,9 +25,14 @@ async function jetonAl() {
 }
 async function getir(yol, acik) {
   const r = await iste(`${API}${TABAN}/${yol}?key=${ANAHTAR}`, acik ? {} : { headers: { Authorization: 'Bearer ' + await jetonAl() } });
-  if (r.kod === 404 || r.kod === 403) return null; if (!r.ok) throw new Bilinen('Şu anda yanıt alınamadı. Birazdan yeniden dene.'); return r.j.fields ?? {};
+  if (r.kod === 404 || r.kod === 403) return null; if (!r.ok) throw new Bilinen('Şu anda yanıt alınamadı. Birazdan yeniden dene.'); return { ...r.j.fields, guncel: r.j.updateTime };
 }
-async function kisiAl() { const s = oturum(); if (!s) throw new OturumBitti(); const f = await getir(`i/${s.u}/k/${s.k}`); if (!f) throw new OturumBitti(); const o = JSON.parse(f.j.stringValue); sakla.koy('ozet', o); return o; }
+async function kisiAl() {
+  const s = oturum(); if (!s) throw new OturumBitti(); const f = await getir(`i/${s.u}/k/${s.k}`); if (!f) throw new OturumBitti(); const o = JSON.parse(f.j.stringValue);
+  // Telefondaki son okutma yalnızca program onu alana kadar gösterilir. Sonra programdaki geçerlidir, çünkü yönetici kaydı düzeltmiş ya da silmiş olabilir.
+  const y = sakla.al('son'), an = y && (y.t ?? Date.parse(y.z + 'Z') - 108e5); if (y && (o.son?.n === y.n && o.son.z.slice(0, 16) === y.z || Date.parse(f.guncel) > an + 45000)) sakla.sil('son');
+  sakla.koy('ozet', o); return o;
+}
 const yerAl = async (u, y) => { const f = await getir(`i/${u}/y/${y}`, true), s = x => Number(x.doubleValue ?? x.integerValue); return f && { ad: f.ad.stringValue, en: s(f.e), boy: s(f.b), r: s(f.r) }; };
 const YANLIS = 'Kullanıcı adı ya da şifre yanlış.';
 async function sifreyleGir(e, sifre) {
