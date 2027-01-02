@@ -36,5 +36,5 @@ for (const b of document.querySelectorAll('.kur')) b.onclick = async () => {
   $('kurek').textContent = `Bu düğmeleri görmüyorsan ${location.host} adresini ${IOS ? 'Safari' : 'Chrome'} ile aç.`; $('kurnasil').showModal();
 };
 $('kurtamam').onclick = () => $('kurnasil').close(); if (TEL && !kurulu) kurDugme(true);
-if (location.hash === '#okut') { history.replaceState(null, '', location.pathname); if (oturum() && !oturum().ilk) kameraAc(); } // simgeye basılı tutunca çıkan kısayol
+if (location.hash === '#okut') { history.replaceState(null, '', location.pathname); if (oturum() && !oturum().ilk && !oturum().m) kameraAc(); } // simgeye basılı tutunca çıkan kısayol
 navigator.serviceWorker?.register('sw.js').catch(() => {});

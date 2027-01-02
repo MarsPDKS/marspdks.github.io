@@ -8,7 +8,7 @@ const rastgele = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => 
 /** Sunucu saatini İstanbul saatine çevirir (yıl boyu UTC+3). */
 const yerel = z => new Date(Date.parse(z) + 108e5).toISOString().slice(0, 16), bugunAl = () => yerel(new Date().toISOString()).slice(0, 10);
 class Bilinen extends Error {}
-class OturumBitti extends Bilinen { constructor() { super('Oturumun kapandı. Yeniden giriş yap. Şifren çalışmıyorsa yöneticinden yenisini iste.'); } }
+class OturumBitti extends Bilinen { constructor() { super('Oturumun kapandı. Yeniden giriş yap. Şifren çalışmıyorsa yenisini iste.'); } }
 const AG = 'İnternete ulaşılamadı. Bağlantını kontrol edip yeniden dene.';
 async function iste(url, o) { let r; try { r = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer', ...o }); } catch { throw Object.assign(new Bilinen(AG), { ag: true }); } return { kod: r.status, ok: r.ok, j: await r.json().catch(() => ({})) }; }
 const gonder = (url, v, bas) => iste(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bas }, body: JSON.stringify(v) });
@@ -44,12 +44,15 @@ async function sifreyleGir(e, sifre) {
 const adCevir = s => s.trim().toLocaleLowerCase('tr').replace(/[çğıöşü]/g, h => 'cgiosu'['çğıöşü'.indexOf(h)]).replace(/\s+/g, '.');
 async function girisYap(ad, sifre) {
   ad = adCevir(ad); if (!/^[a-z0-9.]{3,40}$/.test(ad)) throw new Bilinen(YANLIS); const h = await getir('a/' + ad, true); if (!h) throw new Bilinen(YANLIS);
-  const e = h.e.stringValue, r = await sifreyleGir(e, sifre); jetonKoy(r.idToken, r.expiresIn); const eski = sakla.al('cihaz'); if (!eski) sakla.koy('cihaz', rastgele());
+  const e = h.e.stringValue, r = await sifreyleGir(e, sifre); jetonKoy(r.idToken, r.expiresIn); if (h.m?.stringValue) return bolgeGir(ad, h, r, sifre); const eski = sakla.al('cihaz'); if (!eski) sakla.koy('cihaz', rastgele());
   if (sakla.al('kim') !== ad) sakla.sil('son', 'ozet', 'talep'); sakla.koy('kim', ad);
   if (!sakla.koy('oturum', { u: h.u.stringValue, k: h.k.stringValue, e, r: r.refreshToken, ad, ilk: r.displayName === 'ilk' })) throw new Bilinen('Tarayıcı oturumu saklayamıyor. Gizli sekmede açtıysan normal sekmede aç.');
 }
 async function sifreKoy(yeni, eski) {
-  const s = oturum(); if (eski != null) { const r = await sifreyleGir(s.e, eski).catch(x => { throw x.message === YANLIS ? new Bilinen('Şimdiki şifren yanlış.') : x; }); jetonKoy(r.idToken, r.expiresIn); }
+  const s = oturum(); if (s.m) return bolgeSifre(yeni, eski); if (eski != null) { const r = await sifreyleGir(s.e, eski).catch(x => { throw x.message === YANLIS ? new Bilinen('Şimdiki şifren yanlış.') : x; }); jetonKoy(r.idToken, r.expiresIn); }
+  return sifreGuncelle(s, yeni);
+}
+async function sifreGuncelle(s, yeni) {
   const r = await gonder(`${KIMLIK}update?key=${ANAHTAR}`, { idToken: await jetonAl(), password: yeni, displayName: 'tamam', returnSecureToken: true });
   if (!r.ok) { if (/CREDENTIAL_TOO_OLD|TOKEN|USER/.test(r.j.error?.message)) throw new OturumBitti(); throw new Bilinen(/WEAK|PASSWORD/.test(r.j.error?.message) ? 'Bu şifre çok kolay. Daha uzun bir şifre yaz.' : 'Şifre değiştirilemedi. Birazdan yeniden dene.'); }
   jetonKoy(r.j.idToken, r.j.expiresIn); sakla.koy('oturum', { ...s, r: r.j.refreshToken, ilk: false });
@@ -60,4 +63,4 @@ async function talepGonder(v, id = rastgele()) {
   const r = await gonder(`${API}${TABAN}:commit?key=${ANAHTAR}`, { writes: [{ update: { name: `${TABAN}/i/${s.u}/t/${id}`, fields: { k: x(s.k), t: x(v.tur), b: x(v.bas), e: x(v.bit), m: x(v.m ?? '') } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] }] }, { Authorization: 'Bearer ' + await jetonAl() });
   if (!r.ok && r.kod !== 409) throw new Bilinen(r.kod === 403 ? 'İstek kabul edilmedi. Yöneticine haber ver.' : 'Şu anda gönderilemedi. Birazdan yeniden dene.'); return id;
 }
-function cikisYap() { jeton = null; sakla.sil('oturum', 'ozet', 'son', 'kim', 'talep'); }
+function cikisYap() { jeton = null; bolgeUnut(); sakla.sil('oturum', 'ozet', 'son', 'kim', 'talep'); }

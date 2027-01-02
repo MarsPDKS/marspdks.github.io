@@ -2,9 +2,9 @@
 'use strict';
 const KAREKOD = /^#y=([A-Za-z0-9]{10,60})\.([0-9a-z]{1,32})$/;
 const EN_KESIN = 100, EN_KABA = 300, BEKLE = 20000, CIFT = 2; // CIFT: programdaki gibi, bu kadar dakika içinde ikinci okutma yeni kayıt sayılmaz
-const EKRAN = ['izinver', 'giris', 'yeni', 'islem', 'bugun', 'vardiya', 'kayit', 'izin', 'hesap'], el = (t, m, k) => { const x = document.createElement(t); if (m != null) x.textContent = m; if (k) x.className = k; return x; }, ekle = (x, ...c) => { x.append(...c.filter(Boolean)); return x; };
+const EKRAN = ['izinver', 'giris', 'yeni', 'islem', 'bugun', 'vardiya', 'kayit', 'izin', 'hesap', 'bolge', 'bliste', 'bizin', 'bpuan'], TAMEKRAN = ['izinver', 'giris', 'yeni', 'islem'], el = (t, m, k) => { const x = document.createElement(t); if (m != null) x.textContent = m; if (k) x.className = k; return x; }, ekle = (x, ...c) => { x.append(...c.filter(Boolean)); return x; };
 let ekran = '', nesil = 0, ayKaydi = 0, haftaKaydi = 0, sayacS = null;
-function goster(e) { ekran = e; for (const x of EKRAN) $('e-' + x).hidden = x !== e; $('menu').hidden = ['izinver', 'giris', 'yeni', 'islem'].includes(e); for (const b of $('menu').children) b.toggleAttribute('aria-current', !!b.dataset.e && b.dataset.e === e); scrollTo(0, 0); }
+function goster(e) { ekran = e; for (const x of EKRAN) $('e-' + x).hidden = x !== e; const us = !!oturum()?.m; $('menu').hidden = us || TAMEKRAN.includes(e); $('bmenu').hidden = !us || TAMEKRAN.includes(e); $('hgit').hidden = $('izinkart').hidden = us; for (const b of document.querySelectorAll('nav button')) { const a = b.dataset.e ?? b.dataset.b; b.toggleAttribute('aria-current', !!a && a === (e === 'bliste' ? 'bolge' : e)); } scrollTo(0, 0); }
 const ust = (s, b, a) => { if (ekran !== 'islem') goster('islem'); $('ust').className = s; $('b').textContent = b; $('a').textContent = a ?? ''; dugmeler([]); $('not').hidden = true; };
 function dugmeler(l) { const k = $('dugme'); k.replaceChildren(...l.map(([m, sinif, f]) => { const b = el('button', m, sinif); b.onclick = () => { for (const x of k.children) x.disabled = true; f(); }; return b; })); k.hidden = !l.length; }
 
@@ -155,14 +155,14 @@ async function kaydet(v, yer, o, id = rastgele()) {
 const tekrar = (b, a) => { ust('hata', b, a); dugmeler([['Yeniden dene', 'ana', basla]]); };
 const hata = x => { if (x instanceof OturumBitti) return girisEkrani(x.message); if (x instanceof IzinYok) { ust('hata', 'Kayıt alınmadı', x.message); return dugmeler([['İzin ver', 'ana', izinEkrani]]); } if (!(x instanceof Bilinen)) console.error(x); tekrar('Kayıt alınmadı', x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu. Karekodu yeniden okut.'); };
 async function basla() {
-  const n = ++nesil; if (!izinSoruldu) { await izinOku(); if (n !== nesil) return; if (!izinTamam()) return izinEkrani(); izinSoruldu = true; sakla.koy('izinler', izinler); }
-  const s = oturum(), m = location.hash.match(KAREKOD); if (!s) return girisEkrani(); if (s.ilk) return goster('yeni');
+  const n = ++nesil, us = oturum()?.m; if (!izinSoruldu && !us) { await izinOku(); if (n !== nesil) return; if (!izinTamam()) return izinEkrani(); izinSoruldu = true; sakla.koy('izinler', izinler); }
+  const s = oturum(), m = location.hash.match(KAREKOD); if (!s) return girisEkrani(); if (s.ilk) return us && !ukHam ? girisEkrani() : goster('yeni'); if (us) { if (!m) return bolgeBasla(); history.replaceState(null, '', location.pathname); return ust('hata', 'Bu karekod personel için', 'Bölge hesabıyla giriş çıkış kaydedilmez.'); }
   if (m) { ust('', 'Açılıyor'); try { return await okut(m[1], m[2]); } catch (x) { return hata(x); } }
   goster('bugun'); yenile(); izinDurumu();
 }
 // Telefonun geri tuşu önce kamerayı kapatır, sonra Bugün ekranına döner, oradan uygulamadan çıkar.
 function izKoy() { if (!history.state?.i) history.pushState({ i: 1 }, '', location.pathname); }
-addEventListener('popstate', () => { if ($('izinform').open) $('izinform').close(); if (!$('kamera').hidden) kameraKapat(); if (!location.hash && oturum() && ['vardiya', 'kayit', 'izin', 'hesap', 'islem', 'izinver'].includes(ekran)) basla(); });
+addEventListener('popstate', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); if (!$('kamera').hidden) kameraKapat(); if (!location.hash && oturum() && ['vardiya', 'kayit', 'izin', 'hesap', 'islem', 'izinver', 'bliste', 'bizin', 'bpuan'].includes(ekran)) basla(); });
 for (const g of document.querySelectorAll('input[type=password]')) { const k = el('span', null, 'sifre'), b = el('button', 'Göster'); b.type = 'button'; b.onclick = () => { const a = g.type === 'password'; g.type = a ? 'text' : 'password'; b.textContent = a ? 'Gizle' : 'Göster'; g.focus(); }; g.replaceWith(k); k.append(g, b); }
 addEventListener('hashchange', () => { if (location.hash) basla(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('menu').hidden) yenile(); }); basla();
