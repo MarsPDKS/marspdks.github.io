@@ -1,4 +1,4 @@
-// Bölge müdürü ve yardımcısı: bölgedeki sinemaların durumu, izin istekleri, puantaj toplamları. Hesaplar ve şifreleme bilgisayardaki programla aynıdır.
+// Bölge müdürü, yardımcısı ve sinema yöneticisi: bölgedeki sinemaların ya da kendi sinemasının durumu, izin istekleri, puantaj toplamları. Hesaplar ve şifreleme bilgisayardaki programla aynıdır.
 // Google'da yalnız şifreli veri durur. Anahtar kişinin şifresinden açılır, telefonda dışarı verilemeyen biçimde (IndexedDB, CryptoKey) saklanır.
 'use strict';
 const HANE = b => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); }, BAYT = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), YAZ = s => new TextEncoder().encode(s);
@@ -23,7 +23,8 @@ async function kilitAc(u, sifre) { for (const [t, v] of [['t', 'v'], ['t2', 'v2'
 async function bolgeGir(ad, h, r, sifre) {
   const s = { m: h.m.stringValue, uid: r.localId, e: h.e.stringValue, r: r.refreshToken, ad, ilk: r.displayName === 'ilk' }, eski = oturum(); sakla.koy('oturum', s);
   try {
-    const u = await getir(ustYol(s)); if (!u) throw new Bilinen(YANLIS); if (yaziAl(u, 'rol') === 'it') throw new Bilinen('IT ekranları bilgisayardaki programda. Orada “Bölge ya da IT girişi”ni seç.');
+    const u = await getir(ustYol(s)); if (!u) throw new Bilinen(YANLIS); if (yaziAl(u, 'rol') === 'it') throw new Bilinen('IT ekranları bilgisayardaki programda. Orada “Kullanıcı adıyla gir” yazısına bas.');
+    if (yaziAl(u, 's').length === 64) throw new Bilinen('Sineman henüz bağlanmadı. Önce sinemanın bilgisayarında MarsPDKS’yi açıp bu hesapla bir kez gir.'); // s: sinema kodunun adı
     const k = await kilitAc(u, sifre); if (!k) throw new Bilinen('Hesabın açılamadı. IT’den yeni şifre iste.'); await ukKoy(k.uk); kisiselYaz(s, k.yeni ? { t: u.t2, v: u.v2 } : {}, true).catch(() => {});
   } catch (x) { jeton = null; if (eski) sakla.koy('oturum', eski); else sakla.sil('oturum'); throw x; }
   sakla.sil('son', 'ozet', 'talep', 'kim', 'bolge', 'yanitlar');
@@ -36,22 +37,22 @@ async function bolgeSifre(yeni, eski) {
 }
 /** Bölgenin güncel durumu. Ham (şifreli) hâli telefonda kalır ki internetsizken de açılsın. */
 async function bolgeAl() {
-  const s = oturum(), u = await getir(ustYol(s)); if (!u) throw new OturumBitti(); const b = yaziAl(u, 'b'), q = async c => { const r = await gonder(`${API}${TABAN}/m/${s.m}:runQuery?key=${ANAHTAR}`, { structuredQuery: { from: [{ collectionId: c }], where: { fieldFilter: { field: { fieldPath: 'b' }, op: 'EQUAL', value: MV(b) } } } }, await yetkili()); if (!r.ok) throw new Bilinen(r.kod === 403 ? 'Bu bölge için yetkin kalkmış. Oturumu kapatıp yeniden gir ya da IT’ye sor.' : 'Şu anda yanıt alınamadı. Birazdan yeniden dene.'); return r.j.map(x => x.document).filter(Boolean).map(d => [d.name.split('/').pop(), d.fields]); };
-  const [sl, ol] = await Promise.all([q('s'), q('o')]), ham = { a: u.a.bytesValue, rol: yaziAl(u, 'rol'), an: Date.now(), s: sl.map(([uid, f]) => ({ uid, n: f.n.bytesValue, v: f.v?.bytesValue, acik: !!f.a?.booleanValue, z: Date.parse(f.z?.timestampValue) || 0 })), o: ol.map(([uid, f]) => [uid, f.v.bytesValue]) }; const c = await bolgeCoz(ham); sakla.koy('bolge', ham); return c;
+  const s = oturum(), u = await getir(ustYol(s)); if (!u) throw new OturumBitti(); const b = yaziAl(u, 'b'), sn = yaziAl(u, 's'), q = async c => { const r = await gonder(`${API}${TABAN}/m/${s.m}:runQuery?key=${ANAHTAR}`, { structuredQuery: { from: [{ collectionId: c }], where: { fieldFilter: { field: { fieldPath: 'b' }, op: 'EQUAL', value: MV(b) } } } }, await yetkili()); if (!r.ok) throw new Bilinen(r.kod === 403 ? 'Yetkin kalkmış. Oturumu kapatıp yeniden gir ya da IT’ye sor.' : 'Şu anda yanıt alınamadı. Birazdan yeniden dene.'); return r.j.map(x => x.document).filter(Boolean).map(d => [d.name.split('/').pop(), d.fields]); }, bir = async c => { const f = await getir(`m/${s.m}/${c}/${sn}`); return f ? [[sn, f]] : []; }; // sinema yöneticisi yalnız kendi sinemasını okur
+  const [sl, ol] = await Promise.all(['s', 'o'].map(sn ? bir : q)), ham = { a: u.a.bytesValue, rol: yaziAl(u, 'rol'), an: Date.now(), s: sl.map(([uid, f]) => ({ uid, n: f.n.bytesValue, v: f.v?.bytesValue, acik: !!f.a?.booleanValue, z: Date.parse(f.z?.timestampValue) || 0 })), o: ol.map(([uid, f]) => [uid, f.v.bytesValue]) }; const c = await bolgeCoz(ham); sakla.koy('bolge', ham); return c;
 }
 async function bolgeCoz(h) {
   const s = oturum(), uk = await ukAl(); if (!uk) throw new OturumBitti(); const a = await kutuAc(uk, `a/${s.m}`, h.a).catch(x => { throw x instanceof Bilinen ? x : new OturumBitti(); }), rk = await anahtarAc(a.rk), o = new Map(await Promise.all(h.o.map(async ([uid, v]) => [uid, await kutuAc(rk, `o/${uid}`, v).catch(() => null)])));
-  return { ad: a.ad, kurum: a.kurum, bolge: a.bolge, rol: h.rol, an: h.an, sl: (await Promise.all(h.s.map(async x => { try { const n = await kutuAc(rk, `n/${x.uid}`, x.n); return sinemaDurum({ uid: x.uid, ad: n.ad, k: n.k, acik: x.acik, an: x.z, ozet: o.get(x.uid) }); } catch { return null; } }))).filter(Boolean).sort((p, q) => p.ad.localeCompare(q.ad, 'tr', { numeric: true })) };
+  return { ad: a.ad, kurum: a.kurum, bolge: a.sinema ?? a.bolge, tek: h.rol === 'sm', rol: h.rol, an: h.an, sl: (await Promise.all(h.s.map(async x => { try { const n = await kutuAc(rk, `n/${x.uid}`, x.n); return sinemaDurum({ uid: x.uid, ad: n.ad, k: n.k, acik: x.acik, an: x.z, ozet: o.get(x.uid) }); } catch { return null; } }))).filter(Boolean).sort((p, q) => p.ad.localeCompare(q.ad, 'tr', { numeric: true })) };
 }
 /** Bilgisayar 40 dakikadır ses vermediyse kapalı sayılır. Bugüne ait olmayan özetin sayıları gösterilmez. */
 function sinemaDurum(s) { const o = s.ozet, bu = o?.gun === bugunAl(), son = Math.max(s.an, o?.zaman ? new Date(o.zaman).getTime() : 0); return { ...s, kapali: !s.acik || Date.now() - s.an > 24e5, n: bu ? o.sayi : null, kisiler: bu ? o.kisiler : [], son }; }
 async function izinYanitla(s, t, onay, yanit) {
   const n = rastgele(), v = { bytesValue: await kutuYap(await anahtarAc(s.k), `c/${n}`, { id: String(t.id), onay, yanit, kim: `${ROL[BV.rol]} ${BV.ad}` }) }, r = await gonder(`${API}${TABAN}:commit?key=${ANAHTAR}`, { writes: [{ update: { name: `${TABAN}/i/${s.uid}/c/${n}`, fields: { v } }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] }] }, await yetkili());
-  if (!r.ok) throw new Bilinen(r.kod === 403 ? 'Yanıt kabul edilmedi. Bu sinema artık bölgende olmayabilir.' : 'Yanıt gönderilemedi. Birazdan yeniden dene.'); sakla.koy('yanitlar', { ...sakla.al('yanitlar'), [t.id]: onay ? 1 : 0 });
+  if (!r.ok) throw new Bilinen(r.kod === 403 ? 'Yanıt kabul edilmedi. Bu sinemada yetkin kalkmış olabilir.' : 'Yanıt gönderilemedi. Birazdan yeniden dene.'); sakla.koy('yanitlar', { ...sakla.al('yanitlar'), [t.id]: onay ? 1 : 0 });
 }
 
 // ekranlar
-const ROL = { bm: 'Bölge müdürü', bmy: 'Bölge müdür yardımcısı' }, DURUMLAR = [['gelmedi', 'Gelmedi', 'kotu'], ['eksik', 'Saati eksik', 'uyar'], ['icerde', 'İçeride', 'iyi'], ['gelecek', 'Gelecek', ''], ['cikti', 'Çıktı', ''], ['izinli', 'İzinli, tatil', '']], KISA = { day: 'numeric', month: 'long' };
+const ROL = { sm: 'Sinema yöneticisi', bm: 'Bölge müdürü', bmy: 'Bölge müdür yardımcısı' }, DURUMLAR = [['gelmedi', 'Gelmedi', 'kotu'], ['eksik', 'Saati eksik', 'uyar'], ['icerde', 'İçeride', 'iyi'], ['gelecek', 'Gelecek', ''], ['cikti', 'Çıktı', ''], ['izinli', 'İzinli, tatil', '']], KISA = { day: 'numeric', month: 'long' };
 let BV = null, BG = null, bAy = '', bSin = '', bSon = 0; // BV: çözülmüş bölge, BG: açık liste ({ u } sinema, { k } durum)
 const cipY = (m, c) => el('span', m, 'cip ' + (c ?? '')), kisaAd = a => a.split(/\s+/).filter(Boolean).map(x => x[0]).filter((_, i, l) => !i || i === l.length - 1).join('').toLocaleUpperCase('tr'), onda = n => String(n).replace('.', ',');
 const anYaz = ms => { if (!ms) return ''; const z = yerel(new Date(ms).toISOString()), b = bugunAl(), t = z.slice(0, 10); return t === b ? z.slice(11) : t === gunOnce(b, -1) ? 'dün ' + z.slice(11) : tarih(t, KISA); }, bekleyen = s => { const y = sakla.al('yanitlar') ?? {}; return (s.ozet?.talepler ?? []).filter(t => !(t.id in y)); };
@@ -61,9 +62,9 @@ function bolgeCiz() {
   if (!BV) return; const t = k => BV.sl.reduce((a, s) => a + (s.n?.[k] ?? 0), 0), is = BV.sl.flatMap(s => bekleyen(s).map(x => [x, s])).sort((p, q) => p[0].bas < q[0].bas ? -1 : 1);
   const y = sakla.al('yanitlar'), acik = new Set(BV.sl.flatMap(s => (s.ozet?.talepler ?? []).map(x => x.id))); if (y) sakla.koy('yanitlar', Object.fromEntries(Object.entries(y).filter(([id]) => acik.has(id))));
   for (const a of document.querySelectorAll('.avatar')) a.textContent = kisaAd(BV.ad); $('btarih').textContent = tarih(bugunAl()); $('bad').textContent = BV.bolge; $('hkim').textContent = BV.ad; $('hyer').textContent = [ROL[BV.rol], BV.bolge, oturum()?.ad].filter(Boolean).join(', '); for (const f of ['fyeni', 'fdegis']) $(f).ad.value = oturum()?.ad ?? '';
-  $('boz').replaceChildren(...[['icerde', t('iceride'), 'İçeride', ''], ['gelmedi', t('gelmedi'), 'Gelmedi', 'kotu'], ['gec', t('gec'), 'Geç kaldı', 'uyar'], ['izinli', t('izinli'), 'İzinli', '']].map(([k, n, m, c]) => { const b = ekle(el('button'), el('b', String(n), n ? c : ''), el('span', m)); b.onclick = () => bListeAc({ k }); return b; }));
+  for (const b of document.querySelectorAll('[data-tek]')) b.textContent = BV.tek ? b.dataset.tek : b.dataset.cok; $('boz').replaceChildren(...[['icerde', t('iceride'), 'İçeride', ''], ['gelmedi', t('gelmedi'), 'Gelmedi', 'kotu'], ['gec', t('gec'), 'Geç kaldı', 'uyar'], ['izinli', t('izinli'), 'İzinli', '']].map(([k, n, m, c]) => { const b = ekle(el('button'), el('b', String(n), n ? c : ''), el('span', m)); b.onclick = () => bListeAc({ k }); return b; }));
   $('bistek').hidden = !is.length; $('bistek').textContent = is.length === 1 ? '1 izin isteği yanıtını bekliyor' : `${is.length} izin isteği yanıtını bekliyor`; $('brozet').hidden = !is.length; $('brozet').textContent = is.length;
-  $('bsin').replaceChildren(...(BV.sl.length ? BV.sl.map(s => { const n = s.n, b = el('button', null, 's sn'), c = [n?.gelmedi && cipY(`${n.gelmedi} gelmedi`, 'kotu'), n?.gec && cipY(`${n.gec} geç`, 'uyar'), n?.eksik && cipY(`${n.eksik} eksik okutma`), s.kapali && cipY(s.son ? `Bilgisayar kapalı, son bilgi ${anYaz(s.son)}` : 'Bilgisayar kapalı', 'uyar')].filter(Boolean); ekle(b, el('b', s.ad), n ? ekle(el('span', null, 'sag'), el('b', String(n.iceride)), ` / ${n.iceride + n.gelmedi}`) : el('span', 'Bugün bilgi yok', 'sag'), c.length ? ekle(el('span', null, 'cips'), ...c) : null); b.onclick = () => bListeAc({ u: s.uid }); return b; }) : [bosYazi('Bu bölgede henüz sinema yok', 'IT sinemayı ekleyince burada görünür.')]));
+  if (BV.tek && BV.sl[0]) { const s = BV.sl[0], l = sinemaListe(s); $('bsin').className = ''; $('bsin').replaceChildren(el('p', sinemaNot(s), 'soluk'), ...(l.length ? l : [bosYazi('Bugün bilgi yok', 'Sinemanın bilgisayarı açılınca burada görünür.')])); } else $('bsin').className = 'liste', $('bsin').replaceChildren(...(BV.sl.length ? BV.sl.map(s => { const n = s.n, b = el('button', null, 's sn'), c = [n?.gelmedi && cipY(`${n.gelmedi} gelmedi`, 'kotu'), n?.gec && cipY(`${n.gec} geç`, 'uyar'), n?.eksik && cipY(`${n.eksik} eksik okutma`), s.kapali && cipY(s.son ? `Bilgisayar kapalı, son bilgi ${anYaz(s.son)}` : 'Bilgisayar kapalı', 'uyar')].filter(Boolean); ekle(b, el('b', s.ad), n ? ekle(el('span', null, 'sag'), el('b', String(n.iceride)), ` / ${n.iceride + n.gelmedi}`) : el('span', 'Bugün bilgi yok', 'sag'), c.length ? ekle(el('span', null, 'cips'), ...c) : null); b.onclick = () => bListeAc({ u: s.uid }); return b; }) : [BV.tek ? bosYazi('Sinema bulunamadı', 'IT sinemanı bölgeden çıkarmış olabilir.') : bosYazi('Bu bölgede henüz sinema yok', 'IT sinemayı ekleyince burada görünür.')]));
   // izinler
   const gon = BV.sl.flatMap(s => (s.ozet?.talepler ?? []).filter(x => x.id in (y ?? {})).map(x => [x, s]));
   $('bizl').replaceChildren(...(is.length ? is.map(([x, s]) => istekKart(x, s)) : [bosYazi('Bekleyen istek yok', 'Çalışan telefonundan izin isteyince burada görünür.')]), ...(gon.length ? bolum('Yanıtladıkların', null, gon.map(([x, s]) => satir(x.kisi, `${s.ad}, ${aralik(x.bas, x.bit)}. Sinemanın bilgisayarı ${s.kapali ? 'açılınca' : 'birazdan'} işler.`, cipY(...(y[x.id] ? ['Onaylandı', 'iyi'] : ['Reddedildi', 'kotu']))))) : []));
@@ -80,13 +81,17 @@ function istekKart(t, s) {
   on.onclick = () => yap(true, ''); red.onclick = () => { const f = $('fred'); f.reset(); $('redkim').textContent = `${t.kisi}, ${aralik(t.bas, t.bit)}`; f.onsubmit = e => { e.preventDefault(); $('redform').close(); yap(false, f.m.value.trim()); }; $('redform').showModal(); };
   return ekle(d, ekle(el('div', null, 'kim'), el('span', kisaAd(t.kisi), 'av'), ekle(el('div'), el('b', t.kisi), el('small', [s.ad, t.gorev].filter(Boolean).join(', ')))), el('b', `${t.tur}, ${aralik(t.bas, t.bit)}`), el('small', [`${onda(t.gun)} gün`, t.kalan != null && `kalan hakkı ${onda(t.kalan)}`].filter(Boolean).join(', ')), t.not ? el('p', t.not) : null, t.cakisan?.length ? el('small', `Aynı günlerde izinli: ${t.cakisan.join(', ')}`, 'uyarili') : null, h, ekle(ikili, on, red));
 }
-/** Bir sinemanın kişileri duruma göre, ya da bir durumdaki kişiler sinemaya göre. */
+const kisi = (k, c) => satir(k[1], [k[6], k[3]].filter(Boolean).join(', '), k[4] ? cipY(k[4], / geç/.test(k[4]) ? 'uyar' : c) : null), sinemaNot = s => s.kapali ? `Sinemanın bilgisayarı kapalı.${s.son ? ` Son bilgi ${anYaz(s.son)}.` : ''}` : `Son bilgi ${anYaz(s.son)}`;
+/** Bir sinemanın kişileri duruma göre, sonra eksik okutmalar. */
+function sinemaListe(s) {
+  const bol = []; for (const [d, m, c] of DURUMLAR) { const l = s.kisiler.filter(k => k[2] === d); if (l.length) bol.push(...bolum(m, l.length, l.map(k => kisi(k, c)))); }
+  const ek = s.n ? s.ozet.eksik : []; if (ek.length) bol.push(...bolum('Eksik okutmalar', s.ozet.eksikSay, ek.map(([ad, t, g, c]) => satir(ad, tarih(t), g ? `${g} giriş, çıkış yok` : c ? `${c} çıkış, giriş yok` : 'Kayıt yok')))); return bol;
+}
+/** Bir sinemanın kişileri, ya da bir durumdaki kişiler sinemaya göre. */
 function bListeCiz() {
-  if (!BG || ekran !== 'bliste') return; const kisi = (k, c) => satir(k[1], [k[6], k[3]].filter(Boolean).join(', '), k[4] ? cipY(k[4], / geç/.test(k[4]) ? 'uyar' : c) : null), bol = [];
+  if (!BG || ekran !== 'bliste') return; const bol = [];
   if (BG.u) {
-    const s = BV.sl.find(x => x.uid === BG.u); if (!s) { BG = null; return goster('bolge'); } $('blb').textContent = s.ad; $('blalt').textContent = s.kapali ? `Sinemanın bilgisayarı kapalı.${s.son ? ` Son bilgi ${anYaz(s.son)}.` : ''}` : `Son bilgi ${anYaz(s.son)}`;
-    for (const [d, m, c] of DURUMLAR) { const l = s.kisiler.filter(k => k[2] === d); if (l.length) bol.push(...bolum(m, l.length, l.map(k => kisi(k, c)))); }
-    const ek = s.n ? s.ozet.eksik : []; if (ek.length) bol.push(...bolum('Eksik okutmalar', s.ozet.eksikSay, ek.map(([ad, t, g, c]) => satir(ad, tarih(t), g ? `${g} giriş, çıkış yok` : c ? `${c} çıkış, giriş yok` : 'Kayıt yok'))));
+    const s = BV.sl.find(x => x.uid === BG.u); if (!s) { BG = null; return goster('bolge'); } $('blb').textContent = s.ad; $('blalt').textContent = sinemaNot(s); bol.push(...sinemaListe(s));
   } else { $('blb').textContent = { icerde: 'İçeride', gelmedi: 'Gelmedi', gec: 'Geç kaldı', izinli: 'İzinli' }[BG.k]; $('blalt').textContent = ''; const c = DURUMLAR.find(x => x[0] === BG.k)?.[2] ?? 'uyar'; for (const s of BV.sl) { const l = s.kisiler.filter(k => BG.k === 'gec' ? / geç/.test(k[4]) : k[2] === BG.k); if (l.length) bol.push(...bolum(s.ad, l.length, l.map(k => kisi(k, c)))); } }
   $('blalt').hidden = !$('blalt').textContent; $('blist').replaceChildren(...(bol.length ? bol : [bosYazi(BG.u ? 'Bugün bilgi yok' : 'Kimse yok', BG.u ? 'Sinemanın bilgisayarı açılınca burada görünür.' : '')]));
 }
@@ -94,12 +99,12 @@ const bListeAc = g => { BG = g; izKoy(); goster('bliste'); bListeCiz(); };
 const bEski = m => { $('beski').textContent = m ?? ''; $('beski').hidden = !m; };
 async function bolgeYenile() {
   const n = nesil; bSon = Date.now();
-  try { const v = await bolgeAl(); if (n !== nesil) return; BV = v; bEski(); bolgeCiz(); } catch (x) { if (n !== nesil) return; if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); const m = x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu.'; if (!BV) return tekrar('Bölgen açılamadı', m); bEski(x.ag ? `İnternet yok. ${anYaz(BV.an)} bilgisi gösteriliyor.` : m); }
+  try { const v = await bolgeAl(); if (n !== nesil) return; BV = v; bEski(); bolgeCiz(); } catch (x) { if (n !== nesil) return; if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); const m = x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu.'; if (!BV) return tekrar('Kayıtlar açılamadı', m); bEski(x.ag ? `İnternet yok. ${anYaz(BV.an)} bilgisi gösteriliyor.` : m); }
 }
 /** Bölge hesabıyla açılış: telefonda kalan bilgi hemen, yenisi gelince o. */
 async function bolgeBasla() {
   const n = nesil, h = sakla.al('bolge'); if (!BV && h) try { const v = await bolgeCoz(h); if (n !== nesil) return; BV = v; } catch { /* yenisi alınır */ }
-  if (!BV) ust('', 'Bölgen açılıyor'); else { goster('bolge'); bolgeCiz(); } await bolgeYenile(); if (n === nesil && BV && ekran === 'islem') { goster('bolge'); bolgeCiz(); }
+  if (!BV) ust('', 'Kayıtlar açılıyor'); else { goster('bolge'); bolgeCiz(); } await bolgeYenile(); if (n === nesil && BV && ekran === 'islem') { goster('bolge'); bolgeCiz(); }
 }
 setInterval(() => { if (!document.hidden && !$('bmenu').hidden && Date.now() - bSon > 6e4) bolgeYenile(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('bmenu').hidden && Date.now() - bSon > 1e4) bolgeYenile(); });

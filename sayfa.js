@@ -156,7 +156,7 @@ const tekrar = (b, a) => { ust('hata', b, a); dugmeler([['Yeniden dene', 'ana', 
 const hata = x => { if (x instanceof OturumBitti) return girisEkrani(x.message); if (x instanceof IzinYok) { ust('hata', 'Kayıt alınmadı', x.message); return dugmeler([['İzin ver', 'ana', izinEkrani]]); } if (!(x instanceof Bilinen)) console.error(x); tekrar('Kayıt alınmadı', x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu. Karekodu yeniden okut.'); };
 async function basla() {
   const n = ++nesil, us = oturum()?.m; if (!izinSoruldu && !us) { await izinOku(); if (n !== nesil) return; if (!izinTamam()) return izinEkrani(); izinSoruldu = true; sakla.koy('izinler', izinler); }
-  const s = oturum(), m = location.hash.match(KAREKOD); if (!s) return girisEkrani(); if (s.ilk) return us && !ukHam ? girisEkrani() : goster('yeni'); if (us) { if (!m) return bolgeBasla(); history.replaceState(null, '', location.pathname); return ust('hata', 'Bu karekod personel için', 'Bölge hesabıyla giriş çıkış kaydedilmez.'); }
+  const s = oturum(), m = location.hash.match(KAREKOD); if (!s) return girisEkrani(); if (s.ilk) return us && !ukHam ? girisEkrani() : goster('yeni'); if (us) { if (!m) return bolgeBasla(); history.replaceState(null, '', location.pathname); return ust('hata', 'Bu karekod personel için', 'Bu hesapla giriş çıkış kaydedilmez. Okutmak için oturumu kapatıp personel hesabınla gir.'); }
   if (m) { ust('', 'Açılıyor'); try { return await okut(m[1], m[2]); } catch (x) { return hata(x); } }
   goster('bugun'); yenile(); izinDurumu();
 }
