@@ -2,9 +2,9 @@
 'use strict';
 const KAREKOD = /^#y=([A-Za-z0-9]{10,60})\.([0-9a-z]{1,32})$/;
 const EN_KESIN = 100, EN_KABA = 300, BEKLE = 20000, CIFT = 2; // CIFT: programdaki gibi, bu kadar dakika içinde ikinci okutma yeni kayıt sayılmaz
-const EKRAN = ['giris', 'yeni', 'islem', 'bugun', 'vardiya', 'kayit', 'izin', 'hesap'], el = (t, m, k) => { const x = document.createElement(t); if (m != null) x.textContent = m; if (k) x.className = k; return x; }, ekle = (x, ...c) => { x.append(...c.filter(Boolean)); return x; };
+const EKRAN = ['izinver', 'giris', 'yeni', 'islem', 'bugun', 'vardiya', 'kayit', 'izin', 'hesap'], el = (t, m, k) => { const x = document.createElement(t); if (m != null) x.textContent = m; if (k) x.className = k; return x; }, ekle = (x, ...c) => { x.append(...c.filter(Boolean)); return x; };
 let ekran = '', nesil = 0, ayKaydi = 0, haftaKaydi = 0, sayacS = null;
-function goster(e) { ekran = e; for (const x of EKRAN) $('e-' + x).hidden = x !== e; $('menu').hidden = ['giris', 'yeni', 'islem'].includes(e); for (const b of $('menu').children) b.toggleAttribute('aria-current', !!b.dataset.e && b.dataset.e === e); scrollTo(0, 0); }
+function goster(e) { ekran = e; for (const x of EKRAN) $('e-' + x).hidden = x !== e; $('menu').hidden = ['izinver', 'giris', 'yeni', 'islem'].includes(e); for (const b of $('menu').children) b.toggleAttribute('aria-current', !!b.dataset.e && b.dataset.e === e); scrollTo(0, 0); }
 const ust = (s, b, a) => { if (ekran !== 'islem') goster('islem'); $('ust').className = s; $('b').textContent = b; $('a').textContent = a ?? ''; dugmeler([]); $('not').hidden = true; };
 function dugmeler(l) { const k = $('dugme'); k.replaceChildren(...l.map(([m, sinif, f]) => { const b = el('button', m, sinif); b.onclick = () => { for (const x of k.children) x.disabled = true; f(); }; return b; })); k.hidden = !l.length; }
 
@@ -82,6 +82,40 @@ $('fizin').bas.onchange = e => { const k = $('fizin'); k.bit.min = e.target.valu
 form('fizin', async k => { const v = { tur: k.tur.value, bas: k.bas.value, bit: k.bit.value, m: k.m.value.trim() }; if (v.bit < v.bas) throw new Bilinen('Son gün ilk günden önce olamaz.'); const id = await talepGonder(v); sakla.koy('talep', [...(sakla.al('talep') ?? []), { id, tur: v.tur, bas: v.bas, bit: v.bit }]); $('izinform').close(); izinCiz(sakla.al('ozet')); });
 $('cikis').onclick = () => girisEkrani(); $('geri').onclick = () => { if (history.state?.i) return history.back(); history.replaceState(null, '', location.pathname); basla(); };
 
+// Telefon izinleri: bildirim, konum ve kamera ilk açılışta tek düğmeyle, sırayla istenir. Bildirim başta, çünkü iPhone onu yalnızca dokunuşun hemen ardından sorar.
+class IzinYok extends Bilinen {}
+const IZIN = { ...(window.Notification ? { bildirim: 'notifications' } : {}), konum: 'geolocation', kamera: 'camera' }, izinler = {}, IZAD = { bildirim: 'Bildirim', konum: 'Konum', kamera: 'Kamera' }; let izinSoruldu = !!sakla.al('izinler'); // iPhone'da bildirim yalnızca ana ekrana kurulunca var
+const izinOku = async () => { for (const [a, name] of Object.entries(IZIN)) try { const s = a === 'bildirim' ? Notification.permission.replace('default', 'prompt') : (await navigator.permissions.query({ name })).state; izinler[a] = s === 'prompt' && izinler[a] === 'kapandi' ? 'kapandi' : s; } catch { izinler[a] ??= 'prompt'; /* tarayıcı durumunu söylemiyor, sorulunca anlaşılır */ } };
+const izinTamam = () => Object.keys(IZIN).every(a => izinler[a] === 'granted');
+const bildirimSor = () => Promise.race([new Promise(r => setTimeout(r, 30000, 'kapandi')), Promise.resolve(Notification.requestPermission()).then(s => s === 'default' ? 'kapandi' : s, () => 'kapandi')]);
+/** Konum sorusu yanıtlanınca döner; konumun bulunması beklenmez ve alınan konum kullanılmaz. */
+const konumSor = () => new Promise(async ok => {
+  if (!navigator.geolocation) return ok('denied');
+  try { const s = await navigator.permissions.query({ name: 'geolocation' }); s.onchange = () => s.state !== 'prompt' && ok(s.state); } catch { /* yanıt aşağıdan gelir */ }
+  navigator.geolocation.getCurrentPosition(() => ok('granted'), h => ok(h.code === 1 ? 'kapandi' : 'granted'), { enableHighAccuracy: true, maximumAge: 6e5, timeout: 15000 });
+});
+const kameraSor = async () => { try { (await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })).getTracks().forEach(t => t.stop()); return 'granted'; } catch (x) { return !navigator.mediaDevices ? 'denied' : x?.name === 'NotAllowedError' ? 'kapandi' : 'granted'; /* izin var, kamera meşgul ya da yok */ } };
+function izinlerCiz() {
+  for (const a of Object.keys(IZIN)) { const d = izinler[a], c = $('iz-' + a); c.textContent = { granted: 'Verildi', soruluyor: 'Soruluyor', denied: 'Kapalı', kapandi: 'Verilmedi' }[d] ?? 'Gerekli'; c.className = 'cip ' + ({ granted: 'iyi', denied: 'kotu', kapandi: 'kotu' }[d] ?? 'uyar'); }
+  const eksik = Object.keys(IZIN).filter(a => ['denied', 'kapandi'].includes(izinler[a])), kapali = eksik.some(a => izinler[a] === 'denied'), sor = Object.values(izinler).includes('soruluyor'), t = izinTamam();
+  $('izb').textContent = t ? 'İzinler tamam' : eksik.length === 1 ? `${IZAD[eksik[0]]} izni eksik` : eksik.length ? 'İzinler eksik' : 'İzinleri aç';
+  $('iznot').textContent = t ? 'Karekodu okutunca giriş ve çıkışın sorulmadan kaydedilir.' : kapali ? IOS ? 'iPhone’da Ayarlar’ı aç, Uygulamalar içinden Safari’de Konum ve Kamera’ya, Bildirimler içinden MarsPDKS’ye izin ver. Sonra buraya dönüp yeniden dene.' : 'Chrome’da marspdks.github.io sayfasını aç, adresin solundaki simgeye dokun, İzinler’den kapalı olanı aç. Sonra buraya dönüp yeniden dene.' : eksik.length ? 'Soruyu kapattıysan yeniden dene ve izin veren seçeneği seç.' : 'Telefonun sırayla soracak. Hepsine izin ver. “Yalnızca bu defa”yı seçersen sonra yeniden sorar.';
+  $('izver').textContent = t ? 'Devam et' : eksik.length ? 'Yeniden dene' : 'İzin ver'; $('izver').disabled = sor; $('izgec').hidden = t || !eksik.length && !oturum() || sor; $('izgecnot').hidden = $('izgec').hidden || !eksik.length; $('izgecnot').textContent = eksik.includes('konum') ? 'Konum izni olmadan girişin ve çıkışın kaydedilmez.' : eksik.includes('kamera') ? 'Kamera izni olmadan karekodu telefonunun kendi kamerasıyla okutursun.' : 'Bildirim izni olmadan kaydının alındığı telefonuna bildirilmez.';
+}
+async function izinEkrani() { await izinOku(); nesil++; izinlerCiz(); goster('izinver'); }
+const izinBitti = () => { izinSoruldu = true; sakla.koy('izinler', izinler); basla(); };
+$('izver').onclick = async () => {
+  if (izinTamam()) return izinBitti(); const n = nesil;
+  for (const [a, sor] of [['bildirim', bildirimSor], ['konum', konumSor], ['kamera', kameraSor]]) { if (!IZIN[a] || izinler[a] === 'granted') continue; izinler[a] = 'soruluyor'; izinlerCiz(); izinler[a] = await sor(); await izinOku(); if (n !== nesil) return; }
+  izinlerCiz(); if (izinTamam()) setTimeout(() => n === nesil && izinBitti(), 700);
+};
+$('izgec').onclick = izinBitti; $('izinyok').onclick = izinEkrani; $('izinkart').onclick = () => { izKoy(); izinEkrani(); };
+$('iz-bildirim').parentElement.hidden = !IZIN.bildirim;
+/** Kayıt alınınca telefonun bildirim alanına da yazar. */
+const bildir = async (b, a) => { try { if (window.Notification?.permission === 'granted') await (await navigator.serviceWorker.getRegistration())?.showNotification(b, { body: a, icon: 'simge-192.png', lang: 'tr', tag: 'kayit' }); } catch (x) { console.warn('bildirim', x.message); } };
+/** Bugün ekranındaki uyarı ve Hesabım'daki durum. */
+async function izinDurumu() { await izinOku(); const k = izinler.konum === 'denied'; $('izinyok').hidden = !k; const c = $('izindurum'), t = izinTamam(); c.textContent = t ? 'Verildi' : 'Eksik'; c.className = 'cip ' + (t ? 'iyi' : 'uyar'); }
+
 // asılı karekodla kayıt
 const uzaklik = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
 /** Birkaç saniye boyunca en kesin konumu arar; alanda olduğu kesinleşince beklemeden döner. */
@@ -90,7 +124,7 @@ const konumAl = yer => new Promise((ok, red) => {
   let en = null, no; const t = setTimeout(() => bit(), BEKLE), bit = h => { clearTimeout(t); navigator.geolocation.clearWatch(no); if (h) red(h); else if (en) ok(en); else red(new Bilinen('Konumun bulunamadı. Telefonunun konumunu aç, kapıya ya da pencereye yaklaşıp yeniden dene.')); };
   no = navigator.geolocation.watchPosition(p => {
     const c = p.coords, k = { m: Math.round(uzaklik(c.latitude, c.longitude, yer.en, yer.boy)), d: Math.round(c.accuracy) }; if (!en || k.d < en.d) en = k; if (k.d <= EN_KESIN && icinde(k, yer)) { en = k; bit(); }
-  }, h => { if (h.code === 1) bit(new Bilinen('Konum izni verilmedi. Kayıt için konum izni vermelisin: tarayıcının site ayarlarından Konum’u aç ve karekodu yeniden okut.')); else if (h.code === 2 && !en) bit(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: BEKLE });
+  }, h => { if (h.code === 1) bit(new IzinYok('Konum izni verilmedi. Girişinin ve çıkışının kaydedilmesi için konum izni gerekli.')); else if (h.code === 2 && !en) bit(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: BEKLE });
 });
 const icinde = (k, yer) => k.d <= EN_KABA && k.m - Math.min(k.d, EN_KESIN) <= yer.r;
 async function okut(u, y) {
@@ -108,20 +142,21 @@ async function kaydet(v, yer, o, id = rastgele()) {
     try { r = await gonder(`${API}${TABAN}:commit?key=${ANAHTAR}`, { writes: [{ update: { name: `${TABAN}/i/${v.u}/g/${id}`, fields: { k: s(v.k), c: s(v.c), y: s(v.y), n: s(v.n), m: t(v.m), d: t(v.d) } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] }] }, { Authorization: 'Bearer ' + await jetonAl() }); }
     catch (x) { if (!x.ag) throw x; ust('hata', 'Kaydın henüz alınmadı', AG); return dugmeler([['Yeniden dene', 'ana', () => kaydet(v, yer, o, id)]]); }
     if (!r.ok && r.kod !== 409) throw new Bilinen(r.kod === 403 ? 'Kayıt kabul edilmedi. Yöneticine haber ver.' : 'Şu anda kayıt alınamadı. Karekodu yeniden okut.'); // 409: önceki denemede yazılmış
-    const z = yerel(r.ok ? r.j.commitTime : new Date().toISOString()), g = v.n === 'G'; sakla.koy('son', { n: v.n, z }); navigator.vibrate?.(60); history.replaceState(history.state, '', location.pathname);
+    const z = yerel(r.ok ? r.j.commitTime : new Date().toISOString()), g = v.n === 'G'; sakla.koy('son', { n: v.n, z }); navigator.vibrate?.(60); history.replaceState(history.state, '', location.pathname); bildir(g ? 'Girişin kaydedildi' : 'Çıkışın kaydedildi', `Saat ${z.slice(11)}. ${yer.ad}`);
     ust(v.n, g ? `Hoş geldin, ${o.ad}` : `İyi günler, ${o.ad}`, `${g ? 'Giriş' : 'Çıkış'} saatin ${z.slice(11)}${!g && v.acik ? `. ${uzun(Math.max(0, dk(z) - dk(v.acik)))} içerideydin` : ''}. ${yer.ad}`); const d = [[`Yanlış oldu, ${g ? 'çıkış' : 'giriş'} olacaktı`, '', () => kaydet({ ...v, n: g ? 'C' : 'G' }, yer, o)]]; if (!v.duz) { v.duz = true; dugmeler(d); const n = nesil; setTimeout(() => { if (n === nesil) dugmeler([]); }, 60000); }
   } catch (x) { hata(x); }
 }
 const tekrar = (b, a) => { ust('hata', b, a); dugmeler([['Yeniden dene', 'ana', basla]]); };
-const hata = x => { if (x instanceof OturumBitti) return girisEkrani(x.message); if (!(x instanceof Bilinen)) console.error(x); tekrar('Kayıt alınmadı', x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu. Karekodu yeniden okut.'); };
+const hata = x => { if (x instanceof OturumBitti) return girisEkrani(x.message); if (x instanceof IzinYok) { ust('hata', 'Kayıt alınmadı', x.message); return dugmeler([['İzin ver', 'ana', izinEkrani]]); } if (!(x instanceof Bilinen)) console.error(x); tekrar('Kayıt alınmadı', x instanceof Bilinen ? x.message : 'Beklenmeyen bir sorun oldu. Karekodu yeniden okut.'); };
 async function basla() {
-  nesil++; const s = oturum(), m = location.hash.match(KAREKOD); if (!s) return girisEkrani(); if (s.ilk) return goster('yeni');
+  const n = ++nesil; if (!izinSoruldu) { await izinOku(); if (n !== nesil) return; if (!izinTamam()) return izinEkrani(); izinSoruldu = true; sakla.koy('izinler', izinler); }
+  const s = oturum(), m = location.hash.match(KAREKOD); if (!s) return girisEkrani(); if (s.ilk) return goster('yeni');
   if (m) { ust('', 'Açılıyor'); try { return await okut(m[1], m[2]); } catch (x) { return hata(x); } }
-  goster('bugun'); yenile();
+  goster('bugun'); yenile(); izinDurumu();
 }
 // Telefonun geri tuşu önce kamerayı kapatır, sonra Bugün ekranına döner, oradan uygulamadan çıkar.
 function izKoy() { if (!history.state?.i) history.pushState({ i: 1 }, '', location.pathname); }
-addEventListener('popstate', () => { if ($('izinform').open) $('izinform').close(); if (!$('kamera').hidden) kameraKapat(); if (!location.hash && oturum() && ['vardiya', 'kayit', 'izin', 'hesap', 'islem'].includes(ekran)) basla(); });
+addEventListener('popstate', () => { if ($('izinform').open) $('izinform').close(); if (!$('kamera').hidden) kameraKapat(); if (!location.hash && oturum() && ['vardiya', 'kayit', 'izin', 'hesap', 'islem', 'izinver'].includes(ekran)) basla(); });
 for (const g of document.querySelectorAll('input[type=password]')) { const k = el('span', null, 'sifre'), b = el('button', 'Göster'); b.type = 'button'; b.onclick = () => { const a = g.type === 'password'; g.type = a ? 'text' : 'password'; b.textContent = a ? 'Gizle' : 'Göster'; g.focus(); }; g.replaceWith(k); k.append(g, b); }
 addEventListener('hashchange', () => { if (location.hash) basla(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('menu').hidden) yenile(); }); basla();

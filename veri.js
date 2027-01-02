@@ -2,7 +2,7 @@
 'use strict';
 if (top !== self) document.documentElement.remove(); // başka bir sitenin içinde gösterilmesin
 const TABAN = 'projects/selogic-pdks/databases/(default)/documents', API = 'https://firestore.googleapis.com/v1/', KIMLIK = 'https://identitytoolkit.googleapis.com/v1/accounts:', ANAHTAR = 'AIzaSyBEWxkCy5q2vAe-eoOKPJHGnPuKBirIg6Q';
-const $ = i => document.getElementById(i), iki = n => String(n).padStart(2, '0'), sure = d => Math.floor(d / 60) + ':' + iki(d % 60);
+const IOS = /iPhone|iPad/.test(navigator.userAgent), $ = i => document.getElementById(i), iki = n => String(n).padStart(2, '0'), sure = d => Math.floor(d / 60) + ':' + iki(d % 60);
 const sakla = { al(a) { try { return JSON.parse(localStorage.getItem(a)); } catch { return null; } }, koy(a, d) { try { localStorage.setItem(a, JSON.stringify(d)); return true; } catch { return false; } }, sil(...l) { for (const a of l) try { localStorage.removeItem(a); } catch { /* gizli sekme */ } } };
 const rastgele = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
 /** Sunucu saatini İstanbul saatine çevirir (yıl boyu UTC+3). */
